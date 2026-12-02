@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "title": {
+    "en": "Thousandcherry plugins",
+    "zh": "Thousandcherry 插件"
+  },
+  "description": {
+    "en": "DSH plugins by Thousandcherry, including the SVG icon generator.",
+    "zh": "Thousandcherry 的 DSH 插件，包含 SVG 图标生成插件。"
+  },
+  "plugins": [
+    {
+      "name": "dsh-svg-gen",
+      "title": {
+        "en": "SVG icon generator",
+        "zh": "SVG 图标生成"
+      },
+      "description": {
+        "en": "Generate SVG icons with the current chat model while keeping one icon library visually consistent. Browse and manage libraries in the right sidebar; export iconfont as a timestamped zip.",
+        "zh": "用当前会话模型生成 SVG 图标，并保证同一图标库风格统一。右侧栏可浏览、管理图标库，导出 iconfont 压缩包。不调用任何生图模型。"
+      },
+      "icon": "icon.svg",
+      "author": "Thousandcherry",
+      "homepage": "https://github.com/Thousandcherry/dsh-svg-gen",
+      "repository": {
+        "url": "https://github.com/Thousandcherry/dsh-svg-gen"
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1796205884,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Thousandcherry/dsh-svg-gen",
+            "commit": "b32dec9a74e5bc3e6c2bcf8f260dc466f4d5caa2"
+          },
+          "engines": {
+            "dsh": ">=0.2.0"
+          }
+        }
+      ]
+    }
+  ]
+}
