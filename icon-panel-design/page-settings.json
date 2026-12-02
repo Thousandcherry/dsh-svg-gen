@@ -1,0 +1,10 @@
+{
+  "screens": {
+    "list.html": { "original": { "kind": "dshplugin", "size": "1280x800" } },
+    "detail.html": { "original": { "kind": "dshplugin", "size": "1280x800" } },
+    "workbench.html": { "original": { "kind": "dshplugin", "size": "1280x800" } },
+    "export.html": { "original": { "kind": "dshplugin", "size": "1280x800" } },
+    "zoom.html": { "original": { "kind": "dshplugin", "size": "1280x800" } }
+  },
+  "format": "dsh-design-studio/page-settings@1"
+}

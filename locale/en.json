@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "SVG icon generator",
+    "description": "Generates SVG icons, letter wordmarks, badges, backgrounds, OG cards and placeholders, and keeps each icon library visually consistent. Ask the agent to use the svg_gen tool with one library name and every icon reuses that library's stored style tokens, so icons added later match the early ones; a request that would change the look is refused unless drift is allowed. Output goes to assets/svg-gen/<library>/ and is browsed in the right-sidebar Icon library tab: the Library view is a card grid where libraries can be created, renamed, copied and deleted; a card opens a detail view for viewing icons and deleting one or many; the Workbench view holds style tokens, colour settings, the prompt, reference upload, AI drawing with a thinking indicator, and iconfont export, with per-icon prompt editing. A shortcut button sits next to the composer. No image model is called: everything is vector geometry.",
+    "detail": "docs/DETAIL.md"
+  }
+}

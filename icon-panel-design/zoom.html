@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<meta name="dsh-design" content="dshplugin 1280x800">
+<title>放大查看 · 图标库</title>
+<link rel="stylesheet" href="dsh-shell.css">
+<link rel="stylesheet" href="panel.css">
+<!-- 外框（DSH 插件 · 右侧栏面板）：只改 data-slot 里面，别动外框的结构、文字和 dsh-shell.css -->
+</head>
+<body>
+<div class="dsh-app" data-frame="dsh/panel">
+  <aside class="dsh-side">
+    <div class="dsh-brand"><div class="dsh-logo">deepseek<span class="dsh-logo-tag">HARNESS</span></div><div class="dsh-iconbtn"><svg class="dsh-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></div></div>
+    <div class="dsh-new"><svg class="dsh-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>新会话</div>
+    <nav class="dsh-nav">
+      <div class="dsh-row"><svg class="dsh-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l3 3-3 3-3-3zM18.5 9l3 3-3 3-3-3zM5.5 9l3 3-3 3-3-3zM12 15.5l3 3-3 3-3-3z"/></svg>插件</div>
+      <div class="dsh-row"><svg class="dsh-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>自动化任务</div>
+      <div class="dsh-row"><svg class="dsh-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="3"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg>更多</div>
+    </nav>
+    <div class="dsh-sec">工作区<div class="dsh-sec-acts"><div class="dsh-iconbtn"><svg class="dsh-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></div><div class="dsh-iconbtn"><svg class="dsh-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h10M18 8h2M4 16h2M10 16h10"/><circle cx="16" cy="8" r="2"/><circle cx="8" cy="16" r="2"/></svg></div><div class="dsh-iconbtn"><svg class="dsh-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5h5"/></svg></div></div></div>
+    <div class="dsh-row"><span class="dsh-folder"><svg class="dsh-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>我的项目</div>
+    <div class="dsh-sess on">整理会议记录<span class="dsh-time">2 小时</span></div>
+    <div class="dsh-sess">新会话</div>
+    <div class="dsh-acct"><div class="dsh-avatar">我</div>我的账号</div>
+  </aside>
+  <main class="dsh-main">
+    <header class="dsh-head">
+      <div class="dsh-crumbs">整理会议记录<span class="dsh-mode">标准模式<svg class="dsh-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div>
+      <div class="dsh-utils"><div class="dsh-iconbtn on"><span data-slot="button-icon"><svg class="dsh-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/></svg></span></div><div class="dsh-split"><svg class="dsh-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 8l-4 4 4 4M15 8l4 4-4 4"/></svg><svg class="dsh-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></div><div class="dsh-iconbtn"><svg class="dsh-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></div></div>
+      <div class="dsh-iconbtn dsh-corner"><svg class="dsh-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg></div>
+      <div class="dsh-tabs" role="tablist"><div class="dsh-tab on">对话</div><div class="dsh-tab">轨迹</div></div>
+    </header>
+    <div class="dsh-chat">
+      <div class="dsh-msg-me">帮我把这周的会议记录整理成一页</div>
+      <div class="dsh-msg-ai"><p>好的，我先读一下会议记录，再按议题归类。</p><p>整理好了，放在「会议纪要.md」。</p></div>
+    </div>
+    <div class="dsh-composer">
+      <div class="dsh-ph">描述你想要构建的内容，/ 调用指令，@ 文件或对话</div>
+      <div class="dsh-cbar"><div class="dsh-cl"><svg class="dsh-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="dsh-mode"><svg class="dsh-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg>工作区内修改<svg class="dsh-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div><div class="dsh-cr">DeepSeek V4.1 Flash<div class="dsh-send"><svg class="dsh-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></div></div></div>
+    </div>
+  </main>
+  <aside class="dsh-right">
+    <div class="dsh-rtabs"><div class="dsh-rtab"><svg class="dsh-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/></svg>开始</div><div class="dsh-rtab on"><span data-slot="panel-title">图标库</span></div></div>
+    <div data-slot="main">
+      <div class="pg-head">
+        <span class="pg-title">工作台</span>
+        <span class="pg-count">app-ui · 8 个图标</span>
+        <span class="pg-grow"></span>
+        <a class="pg-btn" href="detail.html" data-href="detail.html">查看图标</a>
+      </div>
+      <div class="pg-viewtabs" role="tablist" aria-label="视图">
+        <button class="pg-viewtab" role="tab" aria-selected="false" type="button" data-href="list.html">图标库</button>
+        <button class="pg-viewtab" role="tab" aria-selected="true" type="button">工作台</button>
+      </div>
+
+      <div class="pg-rowcards">
+        <div class="pg-card">
+          <div class="pg-card-h"><span class="pg-card-t">尺寸参数</span><span class="pg-card-sub">iconfont 规范</span><span class="pg-grow"></span><button class="pg-btn" type="button">调整</button></div>
+          <div class="pg-params">
+            <div class="pg-param"><span class="pg-param-k">规范</span><span class="pg-param-v">Ant Design</span></div>
+            <div class="pg-param"><span class="pg-param-k">栅格</span><span class="pg-param-v">24 × 24</span></div>
+            <div class="pg-param"><span class="pg-param-k">线宽</span><span class="pg-param-v">2 px</span></div>
+            <div class="pg-param"><span class="pg-param-k">外圆角</span><span class="pg-param-v">2 px</span></div>
+          </div>
+        </div>
+        <div class="pg-card">
+          <div class="pg-card-h"><span class="pg-card-t">颜色设置</span><span class="pg-grow"></span><button class="pg-btn" type="button">保存配色</button></div>
+          <div class="pg-presetrow"><select class="pg-select" aria-label="配色预设"><option>黑白主题</option><option>DSH 蓝</option></select></div>
+          <div class="pg-colorrow"><span>主色</span><input type="color" value="#2563eb" aria-label="主色"></div>
+          <div class="pg-colorrow"><span>辅色</span><input type="color" value="#bfdbfe" aria-label="辅色"></div>
+        </div>
+      </div>
+
+      <div class="pg-samples">
+        <div class="pg-sample"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 9a3 3 0 1 1 6 0c0 2-3 2.5-3 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="18" r="1" fill="currentColor"/></svg><span>线性</span></div>
+        <div class="pg-sample"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#1a1a1a"/><path d="M9 9a3 3 0 1 1 6 0c0 2-3 2.5-3 4.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="18" r="1" fill="#fff"/></svg><span>面性</span></div>
+        <div class="pg-sample"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#bfdbfe" stroke="#2563eb" stroke-width="2"/><path d="M9 9a3 3 0 1 1 6 0c0 2-3 2.5-3 4.5" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="18" r="1" fill="#2563eb"/></svg><span>双色</span></div>
+      </div>
+
+      <div class="pg-compose">
+        <textarea class="pg-prompt" rows="3" placeholder="直接描述画什么、有哪些元素，例如：一个圆形框住一个返回箭头
+输入业务操作或物品名称直接生成，例如：电池
+上传参考图仿制图标（需模型支持视觉理解），例如：仿制参考图中的图标"></textarea>
+        <div class="pg-sender-att">
+          <button class="pg-drop" data-has="true" type="button"><span class="pg-drop-name">参考图已就绪 · Snipaste.png</span></button>
+          <button class="pg-att-remove" type="button" title="移除参考图" aria-label="移除参考图">×</button>
+        </div>
+        <div class="pg-sender-bar">
+          <button class="pg-iconbtn" type="button" title="上传参考图" aria-label="上传参考图"><svg viewBox="0 0 24 24"><path d="M12 16V5M7.5 9.5L12 5l4.5 4.5M5 19h14"/></svg></button>
+          <span class="pg-grow"></span>
+          <a class="pg-btn" href="export.html" data-href="export.html">导出 iconfont</a>
+          <button class="pg-btn" data-kind="primary" type="button"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.9L18.7 9.7l-4.9 1.8L12 16.4l-1.8-4.9L5.3 9.7l4.9-1.8L12 3z"/></svg>用 AI 绘制</button>
+        </div>
+      </div>
+
+      <div class="pg-pending">
+        <div class="pg-pending-h">待确认图标<span class="pg-pending-hint">模型刚画好，确认后才加入图标库</span></div>
+        <div class="pg-pending-item">
+          <div class="pg-pending-previews">
+            <span class="pg-thumb"><svg viewBox="0 0 24 24"><path d="M12 4L22 20H2Z"/><path d="M11 10h2v5h-2z"/><circle cx="12" cy="18" r="1"/></svg></span>
+            <span class="pg-thumb"><svg viewBox="0 0 24 24"><path d="M12 4L22 20H2Z" fill="#1a1a1a"/><path d="M11 10h2v5h-2z" fill="#fff"/><circle cx="12" cy="18" r="1" fill="#fff"/></svg></span>
+            <span class="pg-thumb"><svg viewBox="0 0 24 24"><path d="M12 4L22 20H2Z" fill="#bfdbfe" stroke="#2563eb" stroke-width="2"/><path d="M11 10h2v5h-2z" fill="none" stroke="#2563eb" stroke-width="2"/><circle cx="12" cy="18" r="1" fill="#2563eb"/></svg></span>
+          </div>
+          <span class="pg-pending-name">warning</span>
+          <div class="pg-pending-acts"><button class="pg-btn" data-kind="primary" type="button">加入图标库</button><button class="pg-btn" type="button">丢弃</button></div>
+        </div>
+      </div>
+
+      <div class="pg-export">
+        <div class="pg-export-h"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v11M7.5 11.5L12 16l4.5-4.5M5 20h14"/></svg><span>最近导出</span><span class="ok">· app-ui-iconfont-20261202-153936.zip</span></div>
+        <div class="pg-file"><b>app-ui-iconfont-20261202-153936.zip</b><a href="#">下载</a></div>
+      </div>
+
+      <div class="pg-modal" role="dialog" aria-modal="true">
+        <div class="pg-modal-card">
+          <div class="pg-modal-h"><b>warning</b><span class="pg-grow"></span><button class="pg-iconbtn" type="button" title="取消" aria-label="取消"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+          <div class="pg-viewer" style="--pg-grid: 24">
+            <svg viewBox="0 0 48 48" aria-label="warning 放大预览"><path d="M24 6L42 39H6Z" fill="#1a1a1a" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/><path d="M22 19h4v10h-4z" fill="#fff"/><circle cx="24" cy="35" r="2" fill="#fff"/></svg>
+            <div class="pg-gridlines"></div>
+          </div>
+          <div class="pg-modal-slider"><label for="g">栅格</label><select class="pg-select" id="g"><option>16 × 16</option><option selected>24 × 24</option><option>32 × 32</option><option>40 × 40</option><option>48 × 48</option><option>56 × 56</option><option>64 × 64</option></select></div>
+          <div class="pg-modal-actions"><button class="pg-btn" type="button">复制 SVG 代码</button><button class="pg-btn" data-kind="primary" type="button">确定</button></div>
+        </div>
+      </div>
+
+
+    </div>
+  </aside>
+</div>
+</body>
+</html>

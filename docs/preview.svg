@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" fill="none" role="img" aria-label="One source geometry on a grid branching into outline, filled and duotone variants with consistent proportions">
+  <!-- One source shape on the left, three derived styles on the right. -->
+  <rect width="640" height="300" fill="#F8FAFC"/>
+
+  <!-- Source panel: the drawing grid and one reusable contour. -->
+  <g transform="translate(36 38)">
+    <rect width="250" height="224" rx="18" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <g stroke="#EEF2F7" stroke-width="1">
+      <path d="M28 0v224M56 0v224M84 0v224M112 0v224M140 0v224M168 0v224M196 0v224M224 0v224"/>
+      <path d="M0 28h250M0 56h250M0 84h250M0 112h250M0 140h250M0 168h250M0 196h250"/>
+    </g>
+    <path d="M125 86L170 158H80Z" fill="none" stroke="#0F172A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M120 114h10v24h-10z" fill="none" stroke="#0F172A" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M120 146h10v10h-10z" fill="none" stroke="#0F172A" stroke-width="3" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Derivation: one geometry feeding three style variants. -->
+  <g stroke="#2563EB" stroke-width="2" fill="none" stroke-linecap="round">
+    <path d="M286 150C330 150 344 84 388 84"/>
+    <path d="M286 150H388"/>
+    <path d="M286 150C330 150 344 216 388 216"/>
+  </g>
+  <g fill="#2563EB">
+    <circle cx="390" cy="84" r="3.5"/><circle cx="390" cy="150" r="3.5"/><circle cx="390" cy="216" r="3.5"/>
+  </g>
+
+  <!-- Group surface for the derived styles. -->
+  <rect x="382" y="34" width="222" height="232" rx="20" fill="#EFF6FF"/>
+
+  <!-- Style markers (unlabelled geometric keys). -->
+  <circle cx="404" cy="84" r="6" fill="none" stroke="#0F172A" stroke-width="2.5"/>
+  <circle cx="404" cy="150" r="6" fill="#1A1A1A"/>
+  <circle cx="404" cy="216" r="6" fill="#BFDBFE" stroke="#2563EB" stroke-width="2.5"/>
+
+  <!-- Outline: same contour, hollow. -->
+  <g transform="translate(426 54) scale(2.35)" fill="none" stroke="#0F172A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke">
+    <path d="M12 4L22 20H2Z"/>
+    <path d="M11 10h2v5h-2z"/>
+    <path d="M11 17h2v2h-2z"/>
+  </g>
+
+  <!-- Filled: body silhouette with details knocked out, outer stroke kept. -->
+  <g transform="translate(426 120) scale(2.35)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke">
+    <path d="M12 4L22 20H2Z" fill="#1A1A1A" stroke="#1A1A1A"/>
+    <path d="M11 10h2v5h-2z" fill="#FFFFFF" stroke="#FFFFFF"/>
+    <path d="M11 17h2v2h-2z" fill="#FFFFFF" stroke="#FFFFFF"/>
+  </g>
+
+  <!-- Duotone: secondary body, primary accents. -->
+  <g transform="translate(426 186) scale(2.35)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke">
+    <path d="M12 4L22 20H2Z" fill="#BFDBFE" stroke="#2563EB"/>
+    <path d="M11 10h2v5h-2z" fill="none" stroke="#2563EB"/>
+    <path d="M11 17h2v2h-2z" fill="#2563EB" stroke="#2563EB"/>
+  </g>
+</svg>
