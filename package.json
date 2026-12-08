@@ -1,6 +1,6 @@
 {
   "name": "dsh-svg-gen",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "给写代码的人用的图标工具：让当前会话的 AI 按一套统一的风格参数画出 SVG 图标，之后往同一个图标库追加图标时，风格也能保持一致。插件本身不画图、也不调用任何生图模型，只负责把规范交给模型、检查模型画出的 SVG，并把它整理成可直接使用的图标库。",
   "license": "MIT",
@@ -20,7 +20,8 @@
     "locale",
     "icon.svg",
     "cordis.patch.yml",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "dependencies": {
     "svg2ttf": "^6.1.0",
