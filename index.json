@@ -28,11 +28,11 @@
       "versions": [
         {
           "version": "0.1.0",
-          "publishTimestamp": 1796205983,
+          "publishTimestamp": 1796737651,
           "source": {
             "type": "git",
             "url": "https://github.com/Thousandcherry/dsh-svg-gen",
-            "commit": "5da3c52bfecdac9390fb59e793870b2b086a803f"
+            "commit": "ee784bf173935a32035b034038600de06e866eab"
           },
           "engines": {
             "dsh": ">=0.2.0"
