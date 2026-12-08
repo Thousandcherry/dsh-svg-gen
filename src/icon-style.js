@@ -1,4 +1,5 @@
 import { DEFAULT_TOKENS, STYLE_LABELS, STYLE_NAMES } from './tokens.js'
+import { extractCoordinates } from './ai-draw.js'
 import { esc, gridTransform, headerComment, num, svgDocument } from './svg.js'
 
 const BOX = 48
@@ -50,6 +51,41 @@ const paths = (list) => list.map((d) => `<path d="${esc(d)}"/>`).join('')
  */
 function isClosedPath(d) {
   return /z\s*$/i.test(String(d ?? '').trim())
+}
+
+/**
+ * Bounding box of a path from its coordinate pairs. Used in the filled style
+ * to tell an inner detail (carve it) from a silhouette-forming part such as a
+ * battery cap or plug prong (overlay it in the body colour).
+ */
+function boundsOf(d) {
+  const pts = extractCoordinates(d)
+  if (pts.length === 0) return null
+  const xs = pts.map(([x]) => x)
+  const ys = pts.map(([, y]) => y)
+  let minX = Math.min(...xs)
+  let maxX = Math.max(...xs)
+  let minY = Math.min(...ys)
+  let maxY = Math.max(...ys)
+  // Arc commands report only their endpoint in extractCoordinates; their radius
+  // can bulge well beyond it (e.g. a half-circle bowl). Expand by any arc radius
+  // so an inner detail is not mistaken for an outside part.
+  for (const m of String(d).matchAll(/a\s*([\d.]+)\s*([\d.]+)/gi)) {
+    const rx = Number(m[1]) || 0
+    const ry = Number(m[2]) || 0
+    minX -= rx; maxX += rx
+    minY -= ry; maxY += ry
+  }
+  return { minX, maxX, minY, maxY }
+}
+
+/** True when `inner` lies fully inside `outer` with a small inset margin. */
+function insideBounds(inner, outer, margin = 0) {
+  if (!inner || !outer) return false
+  return inner.minX >= outer.minX + margin
+    && inner.maxX <= outer.maxX - margin
+    && inner.minY >= outer.minY + margin
+    && inner.maxY <= outer.maxY - margin
 }
 
 function strokeGroup(transform, list, tokens, color, width = tokens.strokeWidth) {
@@ -122,7 +158,12 @@ export function renderIcon({ symbol, style, tokens, size = 48, title }) {
     body = strokeGroup(transform, parts, tokens, ink) + dotMarkup(symbol.dot, transform, ink)
   } else if (style === 'filled') {
     const bodyColor = col(tokens, tokens.filled.body)
-    const holeColor = col(tokens, tokens.filled.hole)
+    // With knockout on, inner details are carved in the hole colour. With it
+    // off, details are painted over the body with palette.base (never the paper
+    // cutout), so the icon stays solid and no background shows through.
+    const holeColor = tokens.knockout === false
+      ? (tokens.palette.base ?? DEFAULT_TOKENS.palette.base)
+      : col(tokens, tokens.filled.hole)
     // Filled style = a solid silhouette with inner details knocked out — NOT a
     // solid tile with the whole icon reversed. The first part is the outer
     // contour (e.g. the warning triangle); fill it with the body colour. Every
@@ -131,8 +172,23 @@ export function renderIcon({ symbol, style, tokens, size = 48, title }) {
     // stroke instead. This keeps the same silhouette and details as outline.
     const outer = parts.length > 0 ? [parts[0]] : []
     const details = parts.slice(1)
-    const closedDetails = details.filter(isClosedPath)
-    const openDetails = details.filter((d) => !isClosedPath(d))
+    const outerBox = boundsOf(parts[0])
+    // Split trailing shapes into two groups:
+    //  - carved details: fully inside the outer silhouette → knocked out in the
+    //    hole colour (including stroke), so they read the same as outline.
+    //  - overlay parts: silhouette-forming elements on/outside the body edge
+    //    (battery caps, plug prongs, antennae) or open lines → drawn in the BODY
+    //    colour over the shape, never carved away.
+    // Open lines have no fill area and are silhouette strokes in outline style
+    // (prongs, antennae); they must overlay in the body colour, never be carved.
+    // Closed shapes fully inside the body are carved as negative space.
+    const carved = details.filter((d) => isClosedPath(d) && insideBounds(boundsOf(d), outerBox))
+    const overlay = details.filter((d) => !isClosedPath(d) || !insideBounds(boundsOf(d), outerBox))
+    const closedDetails = carved.filter(isClosedPath)
+    const openDetails = carved.filter((d) => !isClosedPath(d))
+    const overlayGroup = overlay.length > 0
+      ? strokeGroup(transform, overlay, tokens, bodyColor)
+      : ''
     // The outer contour keeps its stroke after filling: the outline style draws
     // it as a round-joined stroke, whose outer edge sits half a stroke-width
     // outside the path and whose corners are rounded. A fill-only silhouette is
@@ -146,6 +202,7 @@ export function renderIcon({ symbol, style, tokens, size = 48, title }) {
         + '</g>'
       : ''
     body = outerGroup
+      + overlayGroup
       // Inner details are inverted to the hole colour INCLUDING their stroke,
       // so their border flips together with the fill — keeping the same visual
       // size/weight as the outline style (otherwise a stroke-width edge stays

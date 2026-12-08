@@ -30,6 +30,8 @@ window.__ModuleLoader__.load({
     const ROUTE_LIBRARY_DELETE = '/plugins/dsh-svg-gen/library-delete'
     const ROUTE_LIBRARY_RENAME = '/plugins/dsh-svg-gen/library-rename'
     const ROUTE_PENDING = '/plugins/dsh-svg-gen/pending'
+    const ROUTE_WORKSPACES = '/plugins/dsh-svg-gen/workspaces'
+    const ROUTE_WORKSPACE_TRUST = '/plugins/dsh-svg-gen/workspace-trust'
 
     const STYLE_IDS = ['outline', 'filled', 'duotone', 'solid']
     const STYLE_NAMES = {
@@ -97,6 +99,11 @@ window.__ModuleLoader__.load({
         stroke: '线宽',
         radius: '外圆角',
         padding: '安全边距',
+        knockout: '镂空',
+        knockoutHint: '面性风格内部细节挖空显示',
+        baseFill: '叠加底色',
+        on: '开启',
+        off: '关闭',
         promptPlaceholder: '直接描述画什么、有哪些元素，例如：一个圆形框住一个返回箭头\n输入业务操作或物品名称直接生成，例如：电池\n上传参考图仿制图标（需模型支持视觉理解），例如：仿制参考图中的图标',
         drop: '拖入、粘贴或点击上传参考图 · SVG / PNG',
         dropReady: '参考图已就绪',
@@ -185,9 +192,15 @@ window.__ModuleLoader__.load({
         customPresetGroup: '自定义',
         addIcon: '加入图标库',
         discardIcon: '丢弃',
+        redrawPending: '重新绘制',
         pendingTitle: '待确认图标',
         pendingHint: '模型刚画好，确认后才加入图标库',
         zoomIcon: '放大查看',
+        workspace: '工作区',
+        pickWorkspace: '选择其他目录…',
+        workspaceHint: '图标按工作区隔离，互不干扰',
+        switchingWorkspace: '正在切换工作区…',
+        workspaceFailed: '读取工作区失败',
       },
       en: {
         title: 'Icon library',
@@ -200,6 +213,11 @@ window.__ModuleLoader__.load({
         stroke: 'Stroke',
         radius: 'Outer radius',
         padding: 'Safe border',
+        knockout: 'Knockout',
+        knockoutHint: 'Carve inner details in the filled style',
+        baseFill: 'Detail fill',
+        on: 'On',
+        off: 'Off',
         promptPlaceholder: 'Describe what to draw and its elements, e.g. a circle around a back arrow\nType a business action or object name to generate, e.g. battery\nUpload a reference image to copy it (needs a vision-capable model), e.g. copy the icon in the reference',
         drop: 'Drop, paste or click to upload a reference · SVG / PNG',
         dropReady: 'Reference ready',
@@ -288,9 +306,15 @@ window.__ModuleLoader__.load({
         customPresetGroup: 'Custom',
         addIcon: 'Add to library',
         discardIcon: 'Discard',
+        redrawPending: 'Redraw',
         pendingTitle: 'Pending icons',
         pendingHint: 'Just drawn by the model — confirm before adding to the library',
         zoomIcon: 'Zoom in',
+        workspace: 'Workspace',
+        pickWorkspace: 'Choose another folder…',
+        workspaceHint: 'Icons are isolated per workspace',
+        switchingWorkspace: 'Switching workspace…',
+        workspaceFailed: 'Could not read workspaces',
       },
     }
 
@@ -320,6 +344,10 @@ window.__ModuleLoader__.load({
 .dspg-btn:disabled{opacity:.45;cursor:default}
 .dspg-btn[data-kind="ghost"]{border-color:transparent;background:transparent}
 .dspg-btn[data-kind="ghost"]:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2)}
+/* Primary actions everywhere (confirm/save/draw/add/download/export) share one
+   filled treatment; fill + foreground must be a token pair so dark theme works. */
+.dspg-btn[data-kind="primary"]{background:var(--dsw-alias-button-primary-fill);border-color:transparent;color:var(--dsw-alias-label-primary-foreground)}
+.dspg-btn[data-kind="primary"]:hover:not(:disabled){background:var(--dsw-alias-button-primary-fill);filter:brightness(1.06)}
 .dspg-btn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 .dspg-tabs{display:flex;gap:6px;padding:0 16px 12px;overflow-x:auto;flex:0 0 auto}
 .dspg-tab{height:26px;padding:0 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary);font:12px/1 inherit;cursor:pointer;white-space:nowrap}
@@ -343,7 +371,9 @@ window.__ModuleLoader__.load({
 .dspg-pending-list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .dspg-pending-item{display:flex;align-items:center;gap:8px;padding:8px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-2)}
 .dspg-pending-previews{display:flex;gap:4px;flex:0 0 auto}
-.dspg-pending-previews img{width:32px;height:32px;border-radius:6px;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1)}
+.dspg-pending-thumb{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:var(--dsw-alias-bg-layer-1);cursor:pointer}
+.dspg-pending-thumb:hover{border-color:var(--dsw-alias-brand-primary)}
+.dspg-pending-previews img{width:30px;height:30px;display:block}
 .dspg-pending-name{font-size:12px;color:var(--dsw-alias-label-primary);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dspg-pending-acts{display:flex;gap:4px;flex:0 0 auto}
 /* Enlarged icon viewer with a grid overlay the user can resize. */
@@ -385,16 +415,37 @@ window.__ModuleLoader__.load({
 /* The composer is the panel's primary action surface: give it a stronger
    border, one elevation step above the surrounding cards, and a soft lift so
    it reads as one deliberate block in both themes (all via semantic tokens). */
-.dspg-compose{margin:0 16px 12px;display:flex;flex-direction:column;border:1px solid var(--dsw-alias-border-l2);border-radius:14px;background:var(--dsw-alias-bg-layer-2);box-shadow:0 1px 2px rgba(0,0,0,.06),0 6px 18px rgba(0,0,0,.06);overflow:hidden;flex:0 0 auto;transition:border-color 160ms ease,box-shadow 160ms ease}
+.dspg-compose{position:relative;margin:0 16px 12px;display:flex;flex-direction:column;border:1px solid var(--dsw-alias-border-l2);border-radius:14px;background:var(--dsw-alias-bg-layer-2);box-shadow:0 1px 2px rgba(0,0,0,.06),0 6px 18px rgba(0,0,0,.06);overflow:hidden;flex:0 0 auto;transition:border-color 160ms ease,box-shadow 160ms ease}
 .dspg-compose:hover{border-color:var(--dsw-alias-brand-primary)}
 .dspg-compose:focus-within{border-color:var(--dsw-alias-brand-primary);box-shadow:0 0 0 1px var(--dsw-alias-brand-primary),0 8px 22px rgba(0,0,0,.08)}
+/* 改写自 流光输入框（AI Glow Input），MIT。颜色改为 --dsw-alias-* 语义令牌，尺寸/文案改为图标工作台自己的。 */
+.dspg-compose{--ag-acc:var(--dsw-alias-brand-primary)}
+.dspg-compose .ag-halo{position:absolute;inset:0;z-index:0;border-radius:14px;overflow:hidden;opacity:0;filter:blur(14px);transition:opacity .46s;pointer-events:none}
+.dspg-compose .ag-halo::before{content:"";position:absolute;left:50%;top:50%;width:520px;height:520px;margin:-260px 0 0 -260px;background:conic-gradient(from 0deg,transparent 0 24%,var(--ag-acc) 48%,#a855f7 68%,var(--dsw-alias-state-error-primary,#ff375f) 84%,var(--dsw-alias-state-warn-primary,#ffb340) 93%,transparent 100%);animation:dspg-ag-spin 2.4s linear infinite;animation-play-state:paused}
+.dspg-compose[data-thinking="true"] .ag-halo{opacity:.55}
+.dspg-compose[data-thinking="true"] .ag-halo::before{animation-play-state:running}
+.dspg-compose .ag-beam{position:absolute;inset:0;z-index:1;border-radius:14px;padding:2px;box-sizing:border-box;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .44s}
+.dspg-compose .ag-beam::before{content:"";position:absolute;left:50%;top:50%;width:520px;height:520px;margin:-260px 0 0 -260px;background:conic-gradient(from 0deg,transparent 0 14%,color-mix(in srgb,var(--ag-acc) 42%,transparent) 28%,var(--ag-acc) 46%,#38bdf8 58%,#a855f7 72%,var(--dsw-alias-state-error-primary,#ff375f) 84%,var(--dsw-alias-state-warn-primary,#ffb340) 93%,transparent 100%);animation:dspg-ag-spin 2.4s linear infinite;animation-play-state:paused}
+.dspg-compose .ag-beam::after{content:"";position:absolute;inset:2px;border-radius:12px;background:var(--dsw-alias-bg-layer-2)}
+.dspg-compose[data-thinking="true"] .ag-beam{opacity:1}
+.dspg-compose[data-thinking="true"] .ag-beam::before{animation-play-state:running}
+.dspg-compose > .dspg-prompt,.dspg-compose > .dspg-sender-att,.dspg-compose > .dspg-sender-bar{position:relative;z-index:2}
+/* 改写自 流光输入框（AI Glow Input）的发送/停止变形，MIT。 */
+.dspg-btn.dspg-ag-act{position:relative;transition:background-color .32s,transform .52s cubic-bezier(.34,1.4,.64,1),box-shadow .32s}
+.dspg-btn.dspg-ag-act:active:not(:disabled){transform:scale(.97);transition:transform .1s cubic-bezier(.3,0,.5,1)}
+.dspg-ag-act .ag-up{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:opacity .22s,transform .44s cubic-bezier(.34,1.4,.64,1)}
+.dspg-ag-act .ag-stop{position:absolute;width:10px;height:10px;border-radius:3px;background:var(--dsw-alias-label-primary-foreground);opacity:0;transform:scale(.4) rotate(-45deg);transition:opacity .22s,transform .48s cubic-bezier(.34,1.4,.64,1)}
+.dspg-ag-act[data-thinking="true"] .ag-up{opacity:0;transform:translateY(-5px) scale(.55)}
+.dspg-ag-act[data-thinking="true"] .ag-stop{opacity:1;transform:scale(1) rotate(0deg)}
+@keyframes dspg-ag-spin{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.dspg-compose .ag-halo::before,.dspg-compose .ag-beam::before{animation:none;transform:rotate(36deg)}.dspg-ag-act .ag-up,.dspg-ag-act .ag-stop{transition:none}}
 .dspg-compose .dspg-prompt{border:0;border-radius:0;background:transparent;min-height:64px;padding:12px 14px 6px}
 .dspg-compose .dspg-prompt:focus-visible{outline:none}
 .dspg-sender-att{display:flex;align-items:center;gap:8px;padding:0 14px 10px;flex-wrap:wrap}
 .dspg-sender-att .dspg-drop{min-height:34px;padding:4px 8px;flex:1 1 auto;justify-content:flex-start;text-align:left}
 .dspg-att-remove{flex:0 0 auto;min-width:24px;min-height:24px;width:24px;height:24px;display:grid;place-items:center;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-size:16px;line-height:1;cursor:pointer}
 .dspg-att-remove:hover{border-color:var(--dsw-alias-state-error-primary);color:var(--dsw-alias-state-error-primary)}
-.dspg-sender-bar{display:flex;align-items:center;gap:6px;padding:8px 10px;border-top:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1)}
+.dspg-sender-bar{display:flex;align-items:center;gap:6px;padding:8px 10px;margin:0 2px 2px 2px;border-radius:0 0 14px 14px;border-top:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1)}
 .dspg-sender-bar .dspg-grow{flex:1}
 .dspg-sender-bar .dspg-btn[data-kind="primary"]{background:var(--dsw-alias-button-primary-fill);border-color:transparent;color:var(--dsw-alias-label-primary-foreground)}
 .dspg-prompt{width:100%;box-sizing:border-box;min-height:60px;resize:none;padding:9px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:13px/1.55 inherit}
@@ -430,6 +481,11 @@ window.__ModuleLoader__.load({
 .dspg-row{display:flex;gap:6px;align-items:center}
 .dspg-input{flex:1 1 auto;min-width:0;height:28px;padding:0 9px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:12px/1 inherit}
 .dspg-input::placeholder{color:var(--dsw-alias-label-secondary)}
+.dspg-switch{position:relative;flex:0 0 auto;width:40px;height:24px;padding:0;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;background:var(--dsw-alias-bg-layer-2);cursor:pointer;transition:background 180ms ease,border-color 180ms ease}
+.dspg-switch[data-on="true"]{background:var(--dsw-alias-button-primary-fill);border-color:transparent}
+.dspg-switch-knob{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--dsw-alias-label-primary-foreground);box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform 180ms ease}
+.dspg-switch[data-on="true"] .dspg-switch-knob{transform:translateX(16px)}
+.dspg-switch:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
 .dspg-input:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-1px}
 .dspg-export{margin:0 16px 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1);overflow:hidden;flex:0 0 auto}
 .dspg-export-h{display:flex;align-items:center;gap:6px;padding:9px 12px;border-bottom:1px solid var(--dsw-alias-border-l1);font-size:12px;font-weight:600}
@@ -463,6 +519,9 @@ window.__ModuleLoader__.load({
 .dspg-cell[data-pending="true"] .dspg-name{color:var(--dsw-alias-label-primary)}
 
 /* ---------- two top-level views ---------- */
+.dspg-workspacebar{display:flex;align-items:center;gap:8px;padding:8px 20px 4px;flex:0 0 auto}
+.dspg-ws-label{flex:0 0 auto;color:var(--dsw-alias-label-secondary);font:500 11px/1 inherit}
+.dspg-ws-select{flex:1 1 auto;min-width:0;height:26px;font:12px/1 inherit}
 .dspg-viewtabs{display:flex;gap:2px;padding:10px 20px 0;border-bottom:1px solid var(--dsw-alias-border-l1);flex:0 0 auto}
 .dspg-viewtab{flex:0 0 auto;height:30px;padding:0 14px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--dsw-alias-label-secondary);font:500 12px/1 inherit;cursor:pointer}
 .dspg-viewtab:hover{color:var(--dsw-alias-label-primary)}
@@ -495,11 +554,6 @@ window.__ModuleLoader__.load({
 .dspg-colorrow{display:flex;align-items:center;gap:8px;padding:7px 12px;background:var(--dsw-alias-bg-layer-1)}
 .dspg-colorrow label{font-size:12px;color:var(--dsw-alias-label-secondary);flex:1}
 .dspg-colorrow input[type="color"]{width:28px;height:24px;padding:0;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:transparent;cursor:pointer}
-
-/* selected icon edit bar */
-.dspg-iconedit{margin:0 16px 12px;padding:10px 12px;border:1px solid var(--dsw-alias-brand-primary);border-radius:12px;background:var(--dsw-alias-bg-layer-1);display:flex;flex-direction:column;gap:8px;flex:0 0 auto}
-.dspg-iconedit-h{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600}
-.dspg-iconedit textarea{width:100%;box-sizing:border-box;min-height:48px;resize:none;padding:8px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:12px/1.5 inherit}
 
 /* ---------- interaction upgrades ---------- */
 /* Select-all checkbox sits in the detail bar as a normal inline control. */
@@ -557,13 +611,27 @@ window.__ModuleLoader__.load({
     const NO_INPUT = () => ''
     const NO_STATUS = () => false
 
-    /** One place for every panel request, with the Host's message surfaced verbatim. */
-    const post = async (url, body) => {
-      const response = await fetch(url, {
+    /**
+     * One place for every panel request. `context` carries the panel's session
+     * id and chosen workspace so the Host can pin the request to the right
+     * workspace instead of guessing from the last tool call.
+     */
+    const withContext = (url, context) => {
+      if (!context) return url
+      const params = new URLSearchParams()
+      if (context.sessionId) params.set('sessionId', context.sessionId)
+      if (context.root) params.set('root', context.root)
+      const query = params.toString()
+      if (!query) return url
+      return `${url}${url.includes('?') ? '&' : '?'}${query}`
+    }
+    const post = async (url, body, context) => {
+      const payload = context ? { ...(body ?? {}), ...context } : body
+      const response = await fetch(withContext(url, context), {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
+        body: JSON.stringify(payload),
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.message || `${response.status} ${response.statusText}`)
@@ -571,12 +639,13 @@ window.__ModuleLoader__.load({
     }
 
     /** DELETE with a JSON body, using the same error surface as `post`. */
-    const del = async (url, body) => {
-      const response = await fetch(url, {
+    const del = async (url, body, context) => {
+      const payload = context ? { ...(body ?? {}), ...context } : body
+      const response = await fetch(withContext(url, context), {
         method: 'DELETE',
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
+        body: JSON.stringify(payload),
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.message || `${response.status} ${response.statusText}`)
@@ -602,6 +671,21 @@ window.__ModuleLoader__.load({
      * sessionStorage, scoped per tab, and restore them on mount.
      */
     const NAV_STORE_KEY = 'dsh-svg-gen/nav'
+    /** Per-session workspace choice, so two tabs never fight over the root. */
+    const WORKSPACE_STORE_KEY = 'dsh-svg-gen/workspace'
+    function readWorkspaceChoice() {
+      try {
+        const parsed = JSON.parse(globalThis.sessionStorage?.getItem(WORKSPACE_STORE_KEY) ?? '{}')
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+      } catch { return {} }
+    }
+    function writeWorkspaceChoice(sessionId, root) {
+      try {
+        const all = readWorkspaceChoice()
+        all[sessionId] = root
+        globalThis.sessionStorage?.setItem(WORKSPACE_STORE_KEY, JSON.stringify(all))
+      } catch { /* storage unavailable */ }
+    }
     function readNav() {
       try {
         const parsed = JSON.parse(globalThis.sessionStorage?.getItem(NAV_STORE_KEY) ?? '{}')
@@ -640,6 +724,10 @@ window.__ModuleLoader__.load({
       const running = readStatus((map) => (sessionId ? map?.get(sessionId)?.running === true : false))
 
       const [root, setRoot] = useState(null)
+      const [workspaces, setWorkspaces] = useState([])
+      const [workspaceRoot, setWorkspaceRoot] = useState(null)
+      const [sessionWorkspace, setSessionWorkspace] = useState(null)
+      const [workspaceReady, setWorkspaceReady] = useState(false)
       const [libraries, setLibraries] = useState([])
       const [active, setActive] = useState(savedNav.active ?? null)
       const [state, setState] = useState({ status: 'idle', message: '' })
@@ -661,7 +749,6 @@ window.__ModuleLoader__.load({
       const [view, setView] = useState(['list', 'detail', 'workbench'].includes(savedNav.view) ? savedNav.view : 'list')
       const [selected, setSelected] = useState(new Set())
       const [editingIcon, setEditingIcon] = useState(savedNav.editingIcon ?? null)
-      const [iconPrompt, setIconPrompt] = useState('')
       const [colorDraft, setColorDraft] = useState(null)
       const [palettePresets, setPalettePresets] = useState(() => ({ ...COLOR_PRESETS, ...readPalettePresets() }))
       const [activePreset, setActivePreset] = useState(null)
@@ -669,9 +756,15 @@ window.__ModuleLoader__.load({
       // Style filter (Chinese labels) — which generated variant to view.
       const [viewStyle, setViewStyle] = useState(STYLE_IDS.includes(savedNav.viewStyle) ? savedNav.viewStyle : 'outline')
       // Icons staged by a commit, awaiting the user's add/discard decision.
-      const [pendingIcons, setPendingIcons] = useState([])
+      // Kept in sessionStorage so the list is visible immediately when the tab
+      // is reopened, before the async refresh finishes.
+      const [pendingIcons, setPendingIcons] = useState(() => (
+        savedNav.pendingLibrary === savedNav.active && Array.isArray(savedNav.pendingIcons)
+          ? savedNav.pendingIcons : []
+      ))
       // Enlarged icon viewer (modal) with an adjustable grid overlay.
       const [zoomIcon, setZoomIcon] = useState(null)
+      const [zoomStyle, setZoomStyle] = useState('outline')
       const [zoomGrid, setZoomGrid] = useState(24)
       // Timestamped iconfont export (detail view): parameters + result.
       const [exportOpen, setExportOpen] = useState(false)
@@ -683,13 +776,79 @@ window.__ModuleLoader__.load({
       // Persist navigation whenever it changes, so returning to the tab lands
       // back on the same library and view instead of the card grid.
       useEffect(() => {
-        writeNav({ view, active, editingIcon, viewStyle })
-      }, [view, active, editingIcon, viewStyle])
+        writeNav({ view, active, editingIcon, viewStyle, pendingIcons, pendingLibrary: active })
+      }, [view, active, editingIcon, viewStyle, pendingIcons])
+
+      /** Request context that pins every call to this panel's workspace. */
+      const context = useMemo(() => ({
+        ...(sessionId ? { sessionId } : {}),
+        ...(workspaceRoot ? { root: workspaceRoot } : {}),
+      }), [sessionId, workspaceRoot])
+
+      /**
+       * Discover workspaces, then choose the one this panel should show: a
+       * remembered manual choice for this session if still valid, otherwise the
+       * session's own cwd. Runs before the library list so the first load is
+       * pinned to the correct workspace.
+       */
+      const loadWorkspaces = useCallback(async () => {
+        try {
+          const response = await fetch(withContext(ROUTE_WORKSPACES, sessionId ? { sessionId } : null), { credentials: 'same-origin' })
+          if (!response.ok) return
+          const data = await response.json()
+          const list = Array.isArray(data.workspaces) ? data.workspaces : []
+          setWorkspaces(list)
+          if (data.current) setSessionWorkspace(data.current)
+          const allowed = new Set(list.map((item) => item.root))
+          const remembered = sessionId ? readWorkspaceChoice()[sessionId] : undefined
+          const chosen = (remembered && allowed.has(remembered))
+            ? remembered
+            : (data.current && allowed.has(data.current) ? data.current : (data.current ?? null))
+          setWorkspaceRoot((current) => current ?? chosen)
+          setWorkspaceReady(true)
+        } catch {
+          setWorkspaceReady(true)
+          // Keep whatever workspace is already selected; the list still loads.
+        }
+      }, [sessionId])
+
+      useEffect(() => { loadWorkspaces() }, [loadWorkspaces])
+
+      /** Switch this panel to another workspace and reload everything. */
+      const switchWorkspace = useCallback(async (nextRoot, { trust = false } = {}) => {
+        if (!nextRoot || nextRoot === workspaceRoot) return
+        setWorkspaceRoot(nextRoot)
+        if (sessionId) writeWorkspaceChoice(sessionId, nextRoot)
+        if (trust && sessionId) {
+          try { await post(ROUTE_WORKSPACE_TRUST, { root: nextRoot }, { sessionId }) } catch { /* surface via notice on next load */ }
+          await loadWorkspaces()
+        }
+        setActive(null)
+        setSelected(new Set())
+        setNotice({ kind: '', text: '' })
+      }, [sessionId, workspaceRoot, loadWorkspaces])
+
+      /** Pick a directory through DSH's native folder picker, then trust it. */
+      const pickDirectory = useCallback(async () => {
+        const uiWorkspace = props.uiWorkspace
+        if (!uiWorkspace || typeof uiWorkspace.pickDirectory !== 'function') {
+          setNotice({ kind: 'error', text: copy.workspaceFailed })
+          return
+        }
+        try {
+          const picked = await uiWorkspace.pickDirectory()
+          if (!picked) return
+          setNotice({ kind: 'ok', text: copy.switchingWorkspace })
+          await switchWorkspace(picked, { trust: true })
+        } catch (error) {
+          setNotice({ kind: 'error', text: error instanceof Error ? error.message : copy.workspaceFailed })
+        }
+      }, [props.uiWorkspace, switchWorkspace, copy])
 
       const load = useCallback(async () => {
         setState({ status: 'loading', message: '' })
         try {
-          const response = await fetch(ROUTE_LIBRARIES, { credentials: 'same-origin' })
+          const response = await fetch(withContext(ROUTE_LIBRARIES, context), { credentials: 'same-origin' })
           if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
           const data = await response.json()
           if (!data.workspace) {
@@ -706,11 +865,11 @@ window.__ModuleLoader__.load({
         } catch (error) {
           setState({ status: 'failed', message: error instanceof Error ? error.message : String(error) })
         }
-      }, [])
+      }, [context])
 
       const reload = useCallback(async () => {
         try {
-          const response = await fetch(ROUTE_LIBRARIES, { credentials: 'same-origin' })
+          const response = await fetch(withContext(ROUTE_LIBRARIES, context), { credentials: 'same-origin' })
           if (!response.ok) return
           const data = await response.json()
           if (!data.workspace) return
@@ -724,20 +883,23 @@ window.__ModuleLoader__.load({
         } catch {
           // A background refresh failure keeps the current snapshot visible.
         }
-      }, [])
+      }, [context])
 
-      useEffect(() => { load() }, [load])
+      // Do not list libraries until the workspace has been resolved; otherwise
+      // the first request would use the Host's legacy fallback and could show
+      // the wrong workspace for a moment.
+      useEffect(() => { if (workspaceReady) load() }, [workspaceReady, load])
 
       /** Fetch icons staged for review in the active library. */
       const loadPending = useCallback(async () => {
         if (!active) { setPendingIcons([]); return }
         try {
-          const response = await fetch(`${ROUTE_PENDING}?library=${encodeURIComponent(active)}`, { credentials: 'same-origin' })
+          const response = await fetch(withContext(`${ROUTE_PENDING}?library=${encodeURIComponent(active)}`, context), { credentials: 'same-origin' })
           if (!response.ok) return
           const data = await response.json()
           setPendingIcons(Array.isArray(data.pending) ? data.pending : [])
         } catch { /* keep the last known list */ }
-      }, [active])
+      }, [active, context])
 
       useEffect(() => { loadPending() }, [loadPending])
 
@@ -777,7 +939,7 @@ window.__ModuleLoader__.load({
 
       const library = libraries.find((item) => item.name === active)
       const icons = useMemo(() => (library?.icons ?? []).filter((icon) => icon.styles.includes(viewStyle)), [library, viewStyle])
-      const srcFor = useCallback((file) => `${ROUTE_SVG}?path=${encodeURIComponent(file)}`, [])
+      const srcFor = useCallback((file) => withContext(`${ROUTE_SVG}?path=${encodeURIComponent(file)}`, context), [context])
 
       // Seed the colour preset when a library is selected: a brand-new library
       // (no icons yet) starts on 黑白主题; an existing one restores whatever
@@ -812,10 +974,10 @@ window.__ModuleLoader__.load({
         if (!file || !active) return
         const done = await runAction('upload', async () => {
           const payload = await fileToPayload(file)
-          return post(ROUTE_UPLOAD, { library: active, ...payload })
+          return post(ROUTE_UPLOAD, { library: active, ...payload }, context)
         })
         if (done) setReference({ path: done.path, name: file.name, preview: URL.createObjectURL(file) })
-      }, [active, runAction])
+      }, [active, runAction, context])
 
       /** Detach the reference image: clear client state and release the object URL. */
       const removeReference = useCallback(() => {
@@ -848,11 +1010,11 @@ window.__ModuleLoader__.load({
         const mode = form
         let done
         if (mode === 'rename') {
-          done = await runAction(mode, () => post(ROUTE_LIBRARY_RENAME, { from: active, to: name }))
+          done = await runAction(mode, () => post(ROUTE_LIBRARY_RENAME, { from: active, to: name }, context))
         } else {
           done = await runAction(mode, () => (mode === 'new'
-            ? post(ROUTE_LIBRARIES, { name })
-            : post(ROUTE_COPY, { from: active, to: name })))
+            ? post(ROUTE_LIBRARIES, { name }, context)
+            : post(ROUTE_COPY, { from: active, to: name }, context)))
         }
         if (done) {
           const finalName = done.library ?? name
@@ -864,22 +1026,22 @@ window.__ModuleLoader__.load({
           if (mode === 'new') {
             setView('workbench')
             setEditingIcon(null)
-            setIconPrompt('')
+            setPrompt('')
           }
           setNotice({ kind: 'ok', text: mode === 'new'
             ? `${copy.create}：${finalName}`
             : mode === 'rename' ? `${copy.rename} → ${finalName}` : `${copy.copyLibrary} → ${finalName}` })
         }
-      }, [form, formValue, active, runAction, copy])
+      }, [form, formValue, active, runAction, copy, context])
 
       const exportFont = useCallback(async () => {
         if (!active) return
-        const done = await runAction('export', () => post(ROUTE_EXPORT, { library: active }))
+        const done = await runAction('export', () => post(ROUTE_EXPORT, { library: active }, context))
         if (done) {
           setExported(done)
           setNotice({ kind: 'ok', text: `${copy.exported} · ${done.glyphs} ${copy.glyphs}` })
         }
-      }, [active, runAction, copy])
+      }, [active, runAction, copy, context])
 
       /** Build a timestamped .zip with the chosen size/colour, without touching the library. */
       const exportPack = useCallback(async () => {
@@ -890,12 +1052,12 @@ window.__ModuleLoader__.load({
         }
         const done = await runAction('export-pack', () => post(ROUTE_EXPORT_PACK, {
           library: active, size: exportSize, color: exportColor, styles: exportStyles,
-        }))
+        }, context))
         if (done) {
           setExportResult(done)
           setNotice({ kind: 'ok', text: `${copy.exportReady} · ${done.name}` })
         }
-      }, [active, exportSize, exportColor, exportStyles, runAction, copy])
+      }, [active, exportSize, exportColor, exportStyles, runAction, copy, context])
 
       /**
        * Hand the prompt to the conversation, for real.
@@ -910,24 +1072,34 @@ window.__ModuleLoader__.load({
        * sentence is honest; silently doing nothing is what made the button look
        * like it had "already finished".
        */
-      const requestDraw = useCallback(async () => {
-        const text = prompt.trim()
-        if (!text || !active) return
-        const parameters = library
-          ? `${library.tokens.grid}×${library.tokens.grid} 栅格、线宽 ${library.tokens.strokeWidth}、外圆角 ${library.tokens.radius}`
-          : ''
-        const message = [
-          `用 svg_gen_ai 给图标库「${active}」画一个图标。`,
+      /** Compose the chat request for a new icon or a single-style redraw. */
+      const buildDrawMessage = useCallback(({ active: libraryName, text, parameters, reference: ref, editingIcon: iconId, viewStyle: style, workspace }) => {
+        const lines = [
+          iconId
+            ? [
+              `用 svg_gen_ai 给图标库「${libraryName}」重画图标「${iconId}」。`,
+              `只重画当前风格 ${style}，commit 时 styles=["${style}"]，不要生成其他风格；保持原有栅格/线宽/圆角/配色一致。`,
+            ].join('\n')
+            : [
+              `用 svg_gen_ai 给图标库「${libraryName}」画一个图标。`,
+              '请给出 3 套不同的设计方案供用户挑选：分别用名称 <图标名>-a、<图标名>-b、<图标名>-c 各 commit 一次，每套都按契约生成 outline/filled/duotone 三种风格三张预览。三套要在构图或细节上明显不同，不要只是颜色差异。',
+            ].join('\n'),
           `要画的是：${text}`,
+          // When the panel is pinned to a different workspace than this session's
+          // cwd, tell the model which workspace to write into; otherwise it would
+          // draw into the session cwd and disagree with the panel.
+          workspace ? `目标工作区：workspace="${workspace}"（每次 svg_gen_ai 调用都要带这个 workspace 参数，图标写到该工作区的 assets/svg-gen/）。` : '',
           parameters ? `库参数：${parameters}（begin 会返回完整契约和风格锚点）。` : '',
-          reference ? `参考图在 ${reference.path}。` : '',
+          ref ? `参考图在 ${ref.path}。` : '',
           '先 begin 拿契约，再 commit 提交你画的 SVG；不合格就照报错改到通过。',
-        ].filter(Boolean).join('\n')
+        ]
+        return lines.filter(Boolean).join('\n')
+      }, [])
 
+      /** Deliver a composed draw request to this session's composer. */
+      const sendDraw = useCallback(async (message, startedText) => {
         const canSend = inputActions !== undefined && typeof inputActions.setDraft === 'function'
         if (!canSend) {
-          // No composer in reach (older Host, or a floating panel): the text still
-          // reaches the user, who pastes it once.
           try {
             await navigator.clipboard.writeText(message)
             setNotice({ kind: 'ok', text: copy.copyFallback })
@@ -936,27 +1108,40 @@ window.__ModuleLoader__.load({
           }
           return
         }
-
         if (draft.trim().length > 0) {
           setNotice({ kind: 'error', text: copy.draftBusy })
-          return
+          return false
         }
         if (running || phase !== 'plain') {
           setNotice({ kind: 'error', text: copy.busy })
-          return
+          return false
         }
-
         inputActions.setDraft(message)
         inputActions.submit()
         setSawRunning(false)
-        setPending({ icon: active, at: Date.now(), started: text })
+        setPending({ icon: active, at: Date.now(), started: startedText })
         setPrompt('')
+        setEditingIcon(null)
         setNotice({ kind: 'ok', text: copy.sent })
-      }, [prompt, active, library, reference, copy, inputActions, draft, running, phase])
+        return true
+      }, [inputActions, copy, draft, running, phase, active])
+
+      const requestDraw = useCallback(async () => {
+        const text = prompt.trim()
+        if (!text || !active) return
+        const parameters = library
+          ? `${library.tokens.grid}×${library.tokens.grid} 栅格、线宽 ${library.tokens.strokeWidth}、外圆角 ${library.tokens.radius}`
+          : ''
+        const message = buildDrawMessage({
+          active, text, parameters, reference, editingIcon, viewStyle,
+          workspace: workspaceRoot && workspaceRoot !== sessionWorkspace ? workspaceRoot : undefined,
+        })
+        await sendDraw(message, text)
+      }, [prompt, active, library, reference, buildDrawMessage, sendDraw, workspaceRoot, sessionWorkspace])
 
       const saveTokens = useCallback(async () => {
         if (!active || !draftTokens) return
-        const done = await runAction('tokens', () => post(ROUTE_TOKENS, { library: active, tokens: draftTokens }))
+        const done = await runAction('tokens', () => post(ROUTE_TOKENS, { library: active, tokens: draftTokens }, context))
         if (done) {
           setEditingTokens(false)
           setDraftTokens(null)
@@ -969,7 +1154,7 @@ window.__ModuleLoader__.load({
             setNotice({ kind: 'ok', text: '' })
           }
         }
-      }, [active, draftTokens, runAction, copy])
+      }, [active, draftTokens, runAction, copy, context])
 
       /**
        * A play-glyph preview in each of the three styles. The same circle+triangle
@@ -1046,13 +1231,41 @@ window.__ModuleLoader__.load({
       const decidePending = useCallback(async (name, accept) => {
         if (!active || !name) return
         const done = await runAction('pending', () => (accept
-          ? post(ROUTE_PENDING, { library: active, name })
-          : del(ROUTE_PENDING, { library: active, name })))
+          ? post(ROUTE_PENDING, { library: active, name }, context)
+          : del(ROUTE_PENDING, { library: active, name }, context)))
         if (done) {
           await loadPending()
           setNotice({ kind: 'ok', text: accept ? `${copy.addIcon} · ${name}` : `${copy.discardIcon} · ${name}` })
         }
-      }, [active, runAction, loadPending, copy])
+      }, [active, runAction, loadPending, copy, context])
+
+      /** Discard all staged candidates and ask the model for three fresh ones. */
+      const redrawPending = useCallback(async () => {
+        if (!active || pendingIcons.length === 0) return
+        const names = pendingIcons.map((item) => item.id).filter(Boolean)
+        const done = await runAction('pending-redraw', async () => {
+          for (const name of names) await del(ROUTE_PENDING, { library: active, name }, context)
+          return true
+        })
+        if (!done) return
+        await loadPending()
+        // Reuse the first candidate's prompt, stripping the auto-generated
+        // redraw/explore headers so the user's own request stays intact.
+        const raw = String(pendingIcons[0]?.prompt ?? '').trim()
+        const text = raw
+          .split('\n')
+          .filter((line) => !/^(重画图标|用 svg_gen_ai|只重画当前风格|请给出 3 套|要画的是：|原描述：|补充要修改的地方：|库参数：|先 begin)/.test(line))
+          .join('\n')
+          .trim() || raw
+        const parameters = library
+          ? `${library.tokens.grid}×${library.tokens.grid} 栅格、线宽 ${library.tokens.strokeWidth}、外圆角 ${library.tokens.radius}`
+          : ''
+        const message = buildDrawMessage({
+          active, text, parameters, reference, editingIcon: null, viewStyle,
+          workspace: workspaceRoot && workspaceRoot !== sessionWorkspace ? workspaceRoot : undefined,
+        })
+        await sendDraw(message, text)
+      }, [active, pendingIcons, runAction, loadPending, library, reference, buildDrawMessage, sendDraw, viewStyle, context, workspaceRoot, sessionWorkspace])
 
       /** Copy an icon's SVG source to the clipboard. */
       const copySvg = useCallback(async (icon) => {
@@ -1084,13 +1297,19 @@ window.__ModuleLoader__.load({
         setEditingTokens(false)
         setColorDraft(null)
         if (icon) {
+          // Put the current icon's identity straight into the main composer so
+          // the user only has to add what should change — no separate dialog.
           setEditingIcon(icon.id)
-          setIconPrompt(icon.prompt ?? '')
+          setPrompt([
+            `重画图标「${icon.id}」（图标库：${name ?? active} · 风格：${viewStyle}）。`,
+            icon.prompt ? `原描述：${icon.prompt}` : '',
+            '补充要修改的地方：',
+          ].filter(Boolean).join('\n'))
         } else {
           setEditingIcon(null)
-          setIconPrompt('')
+          setPrompt('')
         }
-      }, [])
+      }, [active, viewStyle])
 
       const togglePick = useCallback((id) => {
         setSelected((current) => {
@@ -1113,35 +1332,26 @@ window.__ModuleLoader__.load({
           : copy.confirmDeleteIcons.replace('{n}', String(names.length))
         if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(message)) return
         const done = await runAction('delete', () => (names.length === 1
-          ? del(ROUTE_ICON, { library: active, name: names[0] })
-          : post(ROUTE_ICONS, { library: active, names })))
+          ? del(ROUTE_ICON, { library: active, name: names[0] }, context)
+          : post(ROUTE_ICONS, { library: active, names }, context)))
         if (done) {
           setSelected(new Set())
           setEditingIcon(null)
           setNotice({ kind: 'ok', text: `${copy.del} · ${names.length}` })
         }
-      }, [active, runAction, copy])
+      }, [active, runAction, copy, context])
 
       /** Delete a whole library, with confirmation; return to the list view. */
       const removeLibrary = useCallback(async (name) => {
         const message = copy.confirmDeleteLibrary.replace('{name}', name)
         if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(message)) return
-        const done = await runAction('delete-lib', () => del(ROUTE_LIBRARY_DELETE, { name }))
+        const done = await runAction('delete-lib', () => del(ROUTE_LIBRARY_DELETE, { name }, context))
         if (done) {
           setView('list')
           setActive(null)
           setNotice({ kind: 'ok', text: `${copy.del} · ${name}` })
         }
-      }, [runAction, copy])
-
-      /** Save the edited icon's prompt, then send a redraw request to the chat. */
-      const saveIconPrompt = useCallback(async () => {
-        if (!active || !editingIcon || !iconPrompt.trim()) return
-        const done = await runAction('icon-prompt', () => post(ROUTE_ICON, {
-          library: active, name: editingIcon, prompt: iconPrompt,
-        }))
-        if (done) setNotice({ kind: 'ok', text: copy.savePrompt })
-      }, [active, editingIcon, iconPrompt, runAction, copy])
+      }, [runAction, copy, context])
 
       if (state.status === 'no-workspace') {
         return h('div', { className: 'dspg-root' },
@@ -1191,6 +1401,22 @@ window.__ModuleLoader__.load({
           onClick: () => openWorkbench(active),
         }, copy.tabWorkbench))
 
+      /** Shared workspace picker shown above every view. */
+      const workspaceBar = h('div', { className: 'dspg-workspacebar', title: copy.workspaceHint },
+        h('span', { className: 'dspg-ws-label' }, copy.workspace),
+        h('select', {
+          className: 'dspg-select dspg-ws-select',
+          value: workspaceRoot ?? '',
+          disabled: Boolean(busy),
+          'aria-label': copy.workspace,
+          onChange: (event) => switchWorkspace(event.target.value),
+        },
+        ...workspaces.map((item) => h('option', { key: item.root, value: item.root }, item.label))),
+        h('button', {
+          type: 'button', className: 'dspg-btn', disabled: Boolean(busy),
+          onClick: pickDirectory,
+        }, copy.pickWorkspace))
+
       const noticeBar = notice.text
         ? h('div', { className: notice.kind === 'error' ? 'dspg-error' : 'dspg-ok' }, notice.text)
         : null
@@ -1226,7 +1452,7 @@ window.__ModuleLoader__.load({
       }) : null,
       h('button', {
         type: 'button', className: 'dspg-thumb', title: copy.zoomIcon,
-        onClick: () => { setZoomIcon(icon); setZoomGrid(library?.tokens?.grid ?? 24) },
+        onClick: () => { setZoomIcon(icon); setZoomStyle(viewStyle); setZoomGrid(library?.tokens?.grid ?? 24) },
       }, h('img', { src: srcFor(icon.files[viewStyle]), alt: icon.id, loading: 'lazy', decoding: 'async' })),
       h('span', { className: 'dspg-name' }, icon.id),
       icon.stale ? h('span', { className: 'dspg-stale' }, copy.stale) : null,
@@ -1266,6 +1492,7 @@ window.__ModuleLoader__.load({
             type: 'button', className: 'dspg-btn', 'data-kind': 'primary', disabled: Boolean(busy),
             onClick: () => { setForm('new'); setFormValue('') },
           }, copy.newLibrary)),
+        workspaceBar,
         viewTabs,
         nameForm,
         noticeBar,
@@ -1323,6 +1550,7 @@ window.__ModuleLoader__.load({
             type: 'button', className: 'dspg-btn', 'data-kind': 'primary',
             onClick: () => openWorkbench(active),
           }, copy.openWorkbench)),
+        workspaceBar,
         viewTabs,
         noticeBar,
         h('div', { className: 'dspg-detailbar' },
@@ -1351,13 +1579,14 @@ window.__ModuleLoader__.load({
       // Only the two colours the duotone (双色) style actually uses are exposed.
       // ink/paper/accent keep their library defaults for outline/filled styles.
       const colorKeys = [
-        ['colorPrimary', 'primary'], ['colorSecondary', 'secondary'],
+        ['colorPrimary', 'primary'], ['colorSecondary', 'secondary'], ['baseFill', 'base'],
       ]
       const workbenchView = h('div', { className: 'dspg-root', 'data-scroll': 'true' },
         h('div', { className: 'dspg-head' },
           h('span', { className: 'dspg-title' }, copy.tabWorkbench),
           h('span', { className: 'dspg-count' }, `${library?.name ?? ''} · ${library?.count ?? 0}`),
           h('span', { className: 'dspg-grow' })),
+        workspaceBar,
         viewTabs,
         noticeBar,
 
@@ -1376,6 +1605,7 @@ window.__ModuleLoader__.load({
                 setDraftTokens({
                   iconSpec: tokens.iconSpec ?? 'antd', grid: tokens.grid,
                   strokeWidth: tokens.strokeWidth, radius: tokens.radius, padding: tokens.padding,
+                  knockout: tokens.knockout !== false,
                 })
                 setEditingTokens(true)
               },
@@ -1405,6 +1635,15 @@ window.__ModuleLoader__.load({
                     onChange: (event) => setDraftTokens({ ...draftTokens, [key]: Number(event.target.value) }),
                   }))),
               h('div', { className: 'dspg-row' },
+                h('label', { className: 'dspg-param-k', style: { width: 72 } }, copy.knockout),
+                h('button', {
+                  type: 'button', role: 'switch', 'aria-checked': draftTokens.knockout !== false,
+                  className: 'dspg-switch', 'data-on': draftTokens.knockout !== false ? 'true' : 'false',
+                  title: copy.knockoutHint,
+                  onClick: () => setDraftTokens({ ...draftTokens, knockout: draftTokens.knockout === false }),
+                }, h('span', { className: 'dspg-switch-knob' })),
+                h('span', { className: 'dspg-meta' }, copy.knockoutHint)),
+              h('div', { className: 'dspg-row' },
                 h('button', { type: 'button', className: 'dspg-btn', 'data-kind': 'primary', disabled: Boolean(busy), onClick: saveTokens },
                   busy === 'tokens' ? copy.working : copy.confirm),
                 h('span', { className: 'dspg-meta' }, copy.savedNote)))
@@ -1413,7 +1652,8 @@ window.__ModuleLoader__.load({
               h('div', { className: 'dspg-param' }, h('span', { className: 'dspg-param-k' }, copy.grid), h('span', { className: 'dspg-param-v' }, `${tokens?.grid ?? 24} × ${tokens?.grid ?? 24}`)),
               h('div', { className: 'dspg-param' }, h('span', { className: 'dspg-param-k' }, copy.stroke), h('span', { className: 'dspg-param-v' }, `${tokens?.strokeWidth ?? 2} px`)),
               h('div', { className: 'dspg-param' }, h('span', { className: 'dspg-param-k' }, copy.radius), h('span', { className: 'dspg-param-v' }, `${tokens?.radius ?? 2} px`)),
-              h('div', { className: 'dspg-param' }, h('span', { className: 'dspg-param-k' }, copy.padding), h('span', { className: 'dspg-param-v' }, `${tokens?.padding ?? 1} px`)))),
+              h('div', { className: 'dspg-param' }, h('span', { className: 'dspg-param-k' }, copy.padding), h('span', { className: 'dspg-param-v' }, `${tokens?.padding ?? 1} px`)),
+              h('div', { className: 'dspg-param' }, h('span', { className: 'dspg-param-k' }, copy.knockout), h('span', { className: 'dspg-param-v' }, tokens?.knockout === false ? copy.off : copy.on)))),
         h('div', { className: 'dspg-card' },
           h('div', { className: 'dspg-card-h' },
             h('span', { className: 'dspg-card-t' }, copy.colors),
@@ -1475,7 +1715,7 @@ window.__ModuleLoader__.load({
                   type: 'button', className: 'dspg-btn', 'data-kind': 'primary', disabled: Boolean(busy),
                   onClick: async () => {
                     const palette = colorDraft ?? tokens.palette
-                    const done = await runAction('colors', () => post(ROUTE_TOKENS, { library: active, tokens: { palette } }))
+                    const done = await runAction('colors', () => post(ROUTE_TOKENS, { library: active, tokens: { palette } }, context))
                     if (done) {
                       setColorDraft(null)
                       setNotice({ kind: 'ok', text: done.stale?.length > 0 ? copy.savedNote : copy.saveColors })
@@ -1494,48 +1734,11 @@ window.__ModuleLoader__.load({
                 playSample(colorDraft ?? tokens?.palette, style),
                 h('span', null, STYLE_NAMES[style].zh))))),
 
-        // Selected icon edit bar.
-        editingIcon
-          ? h('div', { className: 'dspg-iconedit' },
-            h('div', { className: 'dspg-iconedit-h' },
-              h('span', null, `${copy.selectedIcon}：${editingIcon}`),
-              h('span', { className: 'dspg-grow' }),
-              h('button', { type: 'button', className: 'dspg-btn', 'data-kind': 'ghost', onClick: () => setEditingIcon(null) }, copy.cancel)),
-            h('textarea', {
-              value: iconPrompt, placeholder: copy.promptLabel,
-              onChange: (event) => setIconPrompt(event.target.value),
-            }),
-            h('div', { className: 'dspg-row' },
-              h('button', { type: 'button', className: 'dspg-btn', disabled: Boolean(busy) || !iconPrompt.trim(), onClick: saveIconPrompt }, copy.savePrompt),
-              h('button', {
-                type: 'button', className: 'dspg-btn', disabled: Boolean(busy) || !iconPrompt.trim(),
-                onClick: () => {
-                  if (draft.trim() || running || phase !== 'plain') {
-                    setNotice({ kind: 'error', text: draft.trim() ? copy.draftBusy : copy.busy })
-                    return
-                  }
-                  const message = [
-                    `用 svg_gen_ai 给图标库「${active}」重画图标「${editingIcon}」。`,
-                    `要画的是：${iconPrompt.trim()}`,
-                    `库参数：${tokens.grid}×${tokens.grid} 栅格、线宽 ${tokens.strokeWidth}、外圆角 ${tokens.radius}；配色 ${Object.entries(tokens.palette).map(([k, v]) => `${k}=${v}`).join(', ')}。`,
-                    '先 begin 拿契约，再 commit 提交你画的 SVG；不合格就照报错改到通过。',
-                  ].join('\n')
-                  if (inputActions && typeof inputActions.setDraft === 'function') {
-                    inputActions.setDraft(message)
-                    inputActions.submit()
-                    setSawRunning(false)
-                    setPending({ icon: active, at: Date.now(), started: iconPrompt })
-                    setNotice({ kind: 'ok', text: copy.sent })
-                  } else {
-                    navigator.clipboard?.writeText(message).then(() => setNotice({ kind: 'ok', text: copy.copyFallback })).catch(() => {})
-                  }
-                },
-              }, copy.draw)))
-          : null,
-
         // Ant Design X Sender-style composer: one box with the textarea, an
         // attachment strip, and a bottom action bar (attach / draw / export).
-        h('div', { className: 'dspg-compose' },
+        h('div', { className: 'dspg-compose', 'data-thinking': pending !== null ? 'true' : 'false' },
+          h('span', { className: 'ag-halo', 'aria-hidden': 'true' }),
+          h('span', { className: 'ag-beam', 'aria-hidden': 'true' }),
           h('textarea', {
             className: 'dspg-prompt', rows: 3, placeholder: copy.promptPlaceholder,
             value: prompt, onChange: (event) => setPrompt(event.target.value),
@@ -1583,13 +1786,16 @@ window.__ModuleLoader__.load({
             }, miniIcon('attach')),
             h('span', { className: 'dspg-grow' }),
             h('button', {
-              type: 'button', className: 'dspg-btn', disabled: !active || Boolean(busy), onClick: exportFont,
-            }, busy === 'export' ? copy.exporting : copy.exportFont),
-            h('button', {
-              type: 'button', className: 'dspg-btn', 'data-kind': 'primary',
+              type: 'button', className: 'dspg-btn dspg-ag-act', 'data-kind': 'primary',
+              'aria-label': pending !== null ? copy.drawingNow : copy.draw,
+              'data-thinking': pending !== null ? 'true' : 'false',
               disabled: !prompt.trim() || !active || Boolean(busy) || pending !== null,
               onClick: requestDraw,
-            }, pending !== null ? copy.drawingNow : copy.draw))),
+            },
+              h('svg', { className: 'ag-up', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+                h('path', { d: 'M12 19V5M6.5 10.5 12 5l5.5 5.5' })),
+              h('span', { className: 'ag-stop', 'aria-hidden': 'true' }),
+              h('span', { className: 'dspg-ag-label' }, pending !== null ? copy.drawingNow : copy.draw)))),
 
         pending !== null
           ? h('div', { className: 'dspg-think', role: 'status', 'aria-live': 'polite' },
@@ -1620,9 +1826,17 @@ window.__ModuleLoader__.load({
               ...pendingIcons.map((item) => h('div', { className: 'dspg-pending-item', key: item.id },
                 h('div', { className: 'dspg-pending-previews' },
                   ...['outline', 'filled', 'duotone'].filter((s) => item.files?.[s]).map((s) =>
-                    h('img', { key: s, src: srcFor(item.files[s]), alt: `${item.id} ${s}` }))),
+                    h('button', {
+                      key: s, type: 'button', className: 'dspg-pending-thumb', title: copy.zoomIcon,
+                      'aria-label': `${item.id} ${s}`,
+                      onClick: () => { setZoomIcon(item); setZoomStyle(s); setZoomGrid(library?.tokens?.grid ?? 24) },
+                    }, h('img', { src: srcFor(item.files[s]), alt: `${item.id} ${s}` })))),
                 h('span', { className: 'dspg-pending-name' }, item.id),
                 h('div', { className: 'dspg-pending-acts' },
+                  h('button', {
+                    type: 'button', className: 'dspg-btn',
+                    disabled: Boolean(busy), onClick: redrawPending,
+                  }, copy.redrawPending),
                   h('button', {
                     type: 'button', className: 'dspg-btn', 'data-kind': 'primary',
                     disabled: Boolean(busy), onClick: () => decidePending(item.id, true),
@@ -1661,7 +1875,7 @@ window.__ModuleLoader__.load({
             h('span', { className: 'dspg-grow' }),
             h('button', { type: 'button', className: 'dspg-iconbtn', title: copy.cancel, 'aria-label': copy.cancel, onClick: () => setZoomIcon(null) }, miniIcon('close'))),
           h('div', { className: 'dspg-viewer', style: { '--dspg-grid': String(zoomGrid) } },
-            h('img', { src: srcFor(zoomIcon.files[viewStyle] ?? zoomIcon.files.outline), alt: zoomIcon.id }),
+            h('img', { src: srcFor(zoomIcon.files[zoomStyle] ?? zoomIcon.files.outline), alt: zoomIcon.id }),
             h('div', { className: 'dspg-gridlines' })),
           h('div', { className: 'dspg-modal-slider' },
             h('label', null, `${copy.grid}: ${zoomGrid} × ${zoomGrid}`),
@@ -1740,6 +1954,7 @@ window.__ModuleLoader__.load({
       inject: ['slots'],
       apply(ctx) {
         const locale = ctx.get?.('locale')
+        const uiWorkspace = ctx.get?.('uiWorkspace')
         ctx.effect(() => {
           const styleElement = document.createElement('style')
           styleElement.dataset.plugin = 'dsh-svg-gen'
@@ -1764,7 +1979,7 @@ window.__ModuleLoader__.load({
           owner.slots.inject('sidebar.right.pane.tab', () => owner.slots.register({
             name: 'sidebar.right.pane.tab',
             key: TAB_ID,
-            inject: () => ({ locale }),
+            inject: () => ({ locale, uiWorkspace }),
           }, Gallery))
         })
 

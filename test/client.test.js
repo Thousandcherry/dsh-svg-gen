@@ -188,7 +188,17 @@ async function loadClient(navigatorStub, confirmAnswer = false, iconCount = 1, p
     const text = String(url)
     fetchCalls.push({ url: text, method: options.method ?? 'GET', body: options.body ? JSON.parse(options.body) : undefined })
     let body
-    if (text.includes('/pending')) body = { library: 'app-ui', pending: pendingList }
+    if (text.includes('/workspaces')) {
+      body = {
+        workspaces: [
+          { root: 'C:/project', label: 'project' },
+          { root: 'C:/other', label: 'other' },
+        ],
+        current: 'C:/project',
+      }
+    }
+    else if (text.includes('/workspace-trust')) body = { root: 'C:/picked' }
+    else if (text.includes('/pending')) body = { library: 'app-ui', pending: pendingList }
     else if (text.includes('/libraries')) body = { workspace: 'C:/project', libraries: [library] }
     else if (text.includes('/library-rename')) body = { library: 'app-ui-2' }
     else if (text.includes('/library-delete')) body = { library: 'app-ui' }
@@ -355,7 +365,7 @@ function pressDraw(view, tree, prompt) {
   const after = view.render()
   const button = all(after).find((node) => node.type === 'button'
     && node.props['data-kind'] === 'primary'
-    && /AI|Draw|绘制/.test(String(node.props.children)))
+    && /AI|Draw|绘制/.test(String(node.props['aria-label'] ?? '')))
   assert.ok(button, 'the draw button was not found')
   button.props.onClick()
   return view.render()
@@ -371,6 +381,7 @@ test('"Draw with AI" writes the request into the draft and submits it', async ()
   assert.match(writes[0], /svg_gen_ai/)
   assert.match(writes[0], /画一个带折角的文件/)
   assert.match(writes[0], /app-ui/, 'the composed request should name the library')
+  assert.match(writes[0], /3 套不同的设计方案/, 'a new icon should ask for three variants to choose from')
   assert.equal(submitted.length, 1, 'the composed request was never submitted')
 })
 
@@ -413,7 +424,7 @@ test('after a draw starts the panel shows it is working and blocks a second send
   // The primary draw button now shows the progress label and cannot fire again.
   const button = all(after).find((node) => node.type === 'button'
     && node.props['data-kind'] === 'primary'
-    && String(node.props.children) === COPY_DRAWING)
+    && String(node.props['aria-label'] ?? '') === COPY_DRAWING)
   assert.ok(button, 'the draw button did not switch to the progress label')
   assert.ok(button.props.disabled, 'a second draw must not be startable mid-flight')
 })
@@ -502,7 +513,7 @@ test('editing a library opens the workbench with its parameters', async () => {
   assert.ok(find(wb, (node) => /颜色设置|Colours/.test(String(node.props.children))), 'colour settings missing')
 })
 
-test('selecting an icon in detail and editing it shows the icon edit bar in workbench', async () => {
+test('selecting an icon to edit prefills the main composer, with no separate edit bar', async () => {
   const { Gallery, mount } = await galleryComponent()
   const { props } = sessionProps()
   const { view, tree } = await settle(Gallery, mount, props)
@@ -514,8 +525,29 @@ test('selecting an icon in detail and editing it shows the icon edit bar in work
   editIcon.props.onClick()
   const wb = view.render()
 
-  assert.ok(find(wb, (node) => node.props?.className === 'dspg-iconedit'), 'the icon edit bar did not appear')
-  assert.ok(find(wb, (node) => /当前图标|Current icon/.test(String(node.props.children))))
+  assert.ok(!find(wb, (node) => node.props?.className === 'dspg-iconedit'), 'the separate edit bar should be gone')
+  const prompt = find(wb, (node) => node.type === 'textarea' && node.props?.className === 'dspg-prompt')
+  assert.ok(prompt, 'the main composer textarea is missing')
+  assert.match(String(prompt.props.value), /重画图标/ , 'composer should be prefilled with redraw context')
+  assert.match(String(prompt.props.value), /补充要修改的地方/, 'composer should invite the user to add changes')
+})
+
+test('redrawing an icon asks for only the current style', async () => {
+  const { Gallery, mount } = await galleryComponent()
+  const { props, writes } = sessionProps()
+  const { view, tree } = await settle(Gallery, mount, props)
+  const detail = clickFirstCard(view, tree)
+  const editIcon = all(detail).find((node) => node.type === 'button'
+    && node.props?.className === 'dspg-iconbtn' && /Edit icon|修改图标/.test(String(node.props['aria-label'] ?? '')))
+  editIcon.props.onClick()
+  const wb = view.render()
+  const prompt = find(wb, (node) => node.type === 'textarea' && node.props?.className === 'dspg-prompt')
+  // Append the user's change note, then draw.
+  const drawBtn = all(wb).find((node) => node.type === 'button' && /用 AI 绘制|Draw with AI/.test(String(node.props['aria-label'] ?? '')))
+  drawBtn.props.onClick()
+  assert.equal(writes.length, 1, 'redraw request not submitted')
+  assert.match(writes[0], /styles=\["outline"\]/, 'redraw should only commit the current style')
+  assert.doesNotMatch(writes[0], /3 套不同的设计方案/, 'redraw must not ask for three variants')
 })
 
 /** Click the workbench tab and then its "Adjust" button for style tokens. */
@@ -544,10 +576,13 @@ test('workbench offers all grid presets in a select', async () => {
   const { props } = sessionProps()
   const { view, tree } = await settle(Gallery, mount, props)
   const editor = openTokenEditor(view, tree)
-  // First select is the icon spec, second is the grid preset.
+  // Locate the grid-preset select by its numeric options: the panel also has a
+  // workspace select and an icon-spec select ahead of it.
   const selects = all(editor).filter((node) => node.type === 'select')
-  assert.ok(selects.length >= 2, 'icon spec and grid preset selects expected')
-  const options = all(selects[1]).filter((node) => node.type === 'option').map((node) => Number(node.props.value))
+  const gridSelect = selects.find((node) => all(node).some((child) => child.type === 'option'
+    && /^\d+$/.test(String(child.props.value))))
+  assert.ok(gridSelect, 'grid preset select expected')
+  const options = all(gridSelect).filter((node) => node.type === 'option').map((node) => Number(node.props.value))
   assert.deepEqual(options.sort((a, b) => a - b), [16, 24, 32, 40, 48, 56, 64])
 })
 
@@ -577,7 +612,7 @@ test('applying a preset loads its colours into the draft', async () => {
   presetSelect.props.onChange({ target: { value: '黑白主题' } })
   const after = view.render()
   const colorInputs = all(after).filter((node) => node.type === 'input' && node.props?.type === 'color')
-  assert.equal(colorInputs.length, 2, 'only primary and secondary colour inputs should be visible')
+  assert.equal(colorInputs.length, 3, 'primary, secondary and detail-fill base colour inputs should be visible')
   assert.equal(colorInputs.find((n) => n.props.value === '#1A1A1A') !== undefined, true, 'preset primary not applied')
 })
 
@@ -767,7 +802,7 @@ test('a custom palette preset can be deleted', async () => {
   assert.equal(remaining['临时配色'], undefined, 'custom preset was not deleted')
 })
 
-test('composer uses a single Sender-style box with attach/draw/export actions', async () => {
+test('composer uses a single Sender-style box with attach/draw actions', async () => {
   const { Gallery, mount } = await galleryComponent()
   const { props } = sessionProps()
   const { view, tree } = await settle(Gallery, mount, props)
@@ -778,7 +813,8 @@ test('composer uses a single Sender-style box with attach/draw/export actions', 
   const att = all(compose).find((node) => node.props?.className === 'dspg-sender-att')
   assert.ok(bar && att, 'composer should hold an attachment strip and an action bar')
   const buttons = all(bar).filter((node) => node.type === 'button')
-  assert.ok(buttons.length >= 3, 'attach, draw and export buttons expected in the bar')
+  assert.equal(buttons.length, 2, 'attach and draw buttons expected in the bar')
+  assert.ok(!all(bar).some((node) => /导出|Export/.test(String(node.props?.children))), 'export button should not sit in the composer bar')
   assert.ok(all(compose).some((node) => node.type === 'textarea'), 'textarea should live inside the composer box')
 })
 
@@ -828,6 +864,8 @@ test('pending icons show three previews with add/discard actions', async () => {
   const addBtn = all(pendingBox).find((node) => node.type === 'button' && /加入图标库|Add to library/.test(String(node.props.children)))
   const discardBtn = all(pendingBox).find((node) => node.type === 'button' && /^丢弃$|^Discard$/.test(String(node.props.children).trim()))
   assert.ok(addBtn && discardBtn, 'add/discard actions expected')
+  const redrawBtn = all(pendingBox).find((node) => node.type === 'button' && /重新绘制|Redraw/.test(String(node.props.children)))
+  assert.ok(redrawBtn, 'redraw action expected next to add/discard')
   addBtn.props.onClick()
   await new Promise((done) => setImmediate(done))
   assert.ok(fetchCalls.some((c) => c.url.includes('/pending') && c.method === 'POST'), 'accept request not sent')
@@ -923,6 +961,39 @@ test('navigation survives an unmount/remount of the tab', async () => {
   assert.ok(find(tree, (node) => node.props?.className === 'dspg-detailbar'), 'detail view was not restored after remount')
 })
 
+test('pending icons survive a tab remount through sessionStorage', async () => {
+  const pending = [{
+    id: 'home',
+    files: {
+      outline: 'assets/svg-gen/test/pending/home.outline.svg',
+      filled: 'assets/svg-gen/test/pending/home.filled.svg',
+      duotone: 'assets/svg-gen/test/pending/home.duotone.svg',
+    },
+  }]
+  const { Gallery, mount, storage } = await galleryComponent(undefined, false, 1, pending)
+  const first = await settle(Gallery, mount, propsFor(1))
+  const wb = openWorkbenchTab(first.view, first.tree)
+  for (let pass = 0; pass < 12; pass += 1) {
+    await new Promise((done) => setImmediate(done))
+    first.view.render()
+  }
+  assert.ok(find(first.view.render(), (node) => node.props?.className === 'dspg-pending'), 'pending section missing on first mount')
+  const saved = JSON.parse(storage.get('dsh-svg-gen/nav') ?? '{}')
+  assert.equal(saved.pendingLibrary, saved.active, 'pending cache should record its library')
+  assert.equal(saved.pendingIcons?.[0]?.id, 'home', 'pending icons should be cached')
+
+  // Remount with no pending data available from the stub: the cached list must
+  // still render immediately.
+  const second = mount(Gallery, propsFor(1))
+  let tree2 = second.render()
+  for (let pass = 0; pass < 12; pass += 1) {
+    await new Promise((done) => setImmediate(done))
+    tree2 = second.render()
+    if (find(tree2, (node) => node.props?.className === 'dspg-pending')) break
+  }
+  assert.ok(find(tree2, (node) => node.props?.className === 'dspg-pending'), 'pending section lost after remount')
+})
+
 test('detail view opens an iconfont export dialog with size and colour settings', async () => {
   const { Gallery, mount } = await galleryComponent()
   const { view, tree } = await settle(Gallery, mount, propsFor(1))
@@ -1005,4 +1076,83 @@ test('prompt placeholder describes the three ways to request an icon', async () 
   assert.match(text, /圆形框住一个返回箭头/)
   assert.match(text, /电池/)
   assert.match(text, /仿制参考图/)
+})
+
+test('primary actions use a global filled style with a paired foreground token', async () => {
+  const src = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+  const globalPrimary = /\.dspg-btn\[data-kind="primary"\]\{[^}]*background:var\(--dsw-alias-button-primary-fill\)[^}]*color:var\(--dsw-alias-label-primary-foreground\)/
+  assert.match(src, globalPrimary, 'a global primary button style must pair the fill and foreground tokens')
+})
+
+test('every request carries the session id and chosen workspace', async () => {
+  const { Gallery, mount, fetchCalls } = await galleryComponent()
+  const { props } = sessionProps()
+  await settle(Gallery, mount, props)
+  // Discovery and the library list are both pinned to the session.
+  const workspacesCall = fetchCalls.find((call) => call.url.includes('/workspaces'))
+  assert.ok(workspacesCall, 'the panel did not discover workspaces')
+  assert.match(workspacesCall.url, /sessionId=session-1/)
+  const librariesCall = fetchCalls.find((call) => call.url.includes('/libraries'))
+  assert.ok(librariesCall, 'the library list was not fetched')
+  assert.match(librariesCall.url, /sessionId=session-1/)
+  assert.match(librariesCall.url, /root=C%3A%2Fproject/, 'the chosen workspace root must be sent')
+})
+
+test('workspace selector renders the current workspace and can switch', async () => {
+  const { Gallery, mount } = await galleryComponent()
+  const { props } = sessionProps()
+  const { view, tree } = await settle(Gallery, mount, props)
+  const bar = find(tree, (node) => node.props?.className === 'dspg-workspacebar')
+  assert.ok(bar, 'workspace selector is missing')
+  const select = all(bar).find((node) => node.type === 'select')
+  assert.ok(select, 'workspace select is missing')
+  assert.equal(select.props.value, 'C:/project', 'selector should show the session workspace')
+  const options = all(select).filter((node) => node.type === 'option').map((node) => node.props.value)
+  assert.deepEqual(options, ['C:/project', 'C:/other'])
+
+  // Switch to the other workspace; the choice is persisted for this session.
+  select.props.onChange({ target: { value: 'C:/other' } })
+  const next = view.render()
+  const select2 = all(find(next, (node) => node.props?.className === 'dspg-workspacebar'))
+    .find((node) => node.type === 'select')
+  assert.equal(select2.props.value, 'C:/other')
+  const saved = JSON.parse(globalThis.sessionStorage.getItem('dsh-svg-gen/workspace'))
+  assert.equal(saved['session-1'], 'C:/other')
+})
+
+test('draw prompt names the workspace only after a manual switch', async () => {
+  // Default: the panel follows the session workspace, no explicit instruction.
+  {
+    const { Gallery, mount } = await galleryComponent()
+    const { props, writes } = sessionProps()
+    const { view, tree } = await settle(Gallery, mount, props)
+    const wb = openWorkbenchTab(view, tree)
+    const promptBox = find(wb, (node) => node.type === 'textarea' && node.props?.className === 'dspg-prompt')
+    promptBox.props.onChange({ target: { value: '一个齿轮' } })
+    const wbFresh = view.render()
+    const draw = all(wbFresh).find((node) => node.type === 'button' && node.props?.['aria-label'] === '用 AI 绘制')
+    assert.ok(draw, 'draw button missing')
+    draw.props.onClick()
+    const draft = writes[writes.length - 1] ?? ''
+    assert.ok(draft.includes('一个齿轮'), `draw did not send; writes=${JSON.stringify(writes)}`)
+    assert.ok(!draft.includes('目标工作区'), 'default draw should not name a workspace')
+  }
+
+  // Manual choice remembered for this session: the draw is pinned to it.
+  {
+    const { Gallery, mount, storage } = await galleryComponent()
+    storage.set('dsh-svg-gen/workspace', JSON.stringify({ 'session-1': 'C:/other' }))
+    const { props, writes } = sessionProps()
+    const { view, tree } = await settle(Gallery, mount, props)
+    const wb = openWorkbenchTab(view, tree)
+    const promptBox = find(wb, (node) => node.type === 'textarea' && node.props?.className === 'dspg-prompt')
+    promptBox.props.onChange({ target: { value: '一个齿轮' } })
+    const wbFresh = view.render()
+    const draw = all(wbFresh).find((node) => node.type === 'button' && node.props?.['aria-label'] === '用 AI 绘制')
+    assert.ok(draw, 'draw button missing in switched workspace')
+    draw.props.onClick()
+    const draft = writes[writes.length - 1] ?? ''
+    assert.ok(writes.length > 0, `draw did not send; writes=${JSON.stringify(writes)}`)
+    assert.match(draft, /目标工作区：workspace="C:\/other"/, 'manual switch must pin the draw to that workspace')
+  }
 })

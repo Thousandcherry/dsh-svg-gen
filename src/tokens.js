@@ -57,12 +57,17 @@ export const DEFAULT_TOKENS = {
   radius: 2,
   // Icon tile background shape for the solid style and the gallery.
   tile: 'squircle',
+  // When true (default), filled inner details are knocked out as negative
+  // space. When false, they are painted with palette.base instead (no cutout).
+  knockout: true,
   palette: {
     primary: '#2563EB',
     secondary: '#BFDBFE',
     accent: '#F59E0B',
     ink: '#0F172A',
     paper: '#FFFFFF',
+    // Base colour used only when knockout is off, for filled detail overlay.
+    base: '#FFFFFF',
   },
   duotone: {
     body: 'secondary',
@@ -73,7 +78,9 @@ export const DEFAULT_TOKENS = {
     hole: 'paper',
   },
   outline: {
-    color: 'ink',
+    // Outline icons use the library's primary colour so all three styles read
+    // as one set; the older 'ink' default made previews look black-and-white.
+    color: 'primary',
   },
 }
 
@@ -115,6 +122,7 @@ export function normalizeTokens(input = {}) {
     linejoin: ['round', 'miter', 'bevel'].includes(source.linejoin) ? source.linejoin : DEFAULT_TOKENS.linejoin,
     radius: clamp(source.radius, TOKEN_RANGES.radius.min, TOKEN_RANGES.radius.max, DEFAULT_TOKENS.radius),
     tile: ['squircle', 'square', 'circle', 'none'].includes(source.tile) ? source.tile : DEFAULT_TOKENS.tile,
+    knockout: typeof source.knockout === 'boolean' ? source.knockout : DEFAULT_TOKENS.knockout,
     palette: normalizePalette(source.palette),
     duotone: {
       body: ['primary', 'secondary', 'accent', 'ink'].includes(source.duotone?.body) ? source.duotone.body : DEFAULT_TOKENS.duotone.body,

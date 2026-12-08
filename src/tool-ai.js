@@ -33,6 +33,10 @@ const PARAMETERS = {
       type: 'string',
       description: 'Icon library name. The same name across a product keeps every icon visually consistent.',
     },
+    workspace: {
+      type: 'string',
+      description: 'Optional workspace root to write into. Must be an already-open session workspace or a registered root; defaults to the current session workspace.',
+    },
     name: {
       type: 'string',
       description: 'Icon id to create, lowercase letters / digits / "-" (e.g. "user-edit").',
@@ -129,7 +133,7 @@ export async function runPictureGenAi(args, exec = {}) {
         `Open the Icon library panel: the pending icon shows three style previews; choose 加入图标库 or 丢弃.`,
         `Library parameters: ${tokens.grid}×${tokens.grid} grid, ${tokens.strokeWidth} stroke, ${tokens.radius} radius.`,
         '',
-        'VISUAL CHECK (required after every commit): open the outline / filled / duotone files just written and compare them. Confirm the same recognisable silhouette AND the same inner details (e.g. an exclamation bar/dot) are visible in all three. The filled style carves closed contours as negative space — if a detail is missing there, redraw it as a CLOSED shape and commit again. Also confirm the filled outer silhouette keeps its stroke (same colour as the fill, same stroke-width and round joins as outline): it must NOT look smaller or have square corners than the outline style.',
+        'VISUAL CHECK (required after every commit): open the outline / filled / duotone files just written and compare them. Confirm the same recognisable silhouette AND the same inner details (e.g. an exclamation bar/dot) are visible in all three. The filled style carves closed contours as negative space — if a detail is missing there, redraw it as a CLOSED shape and commit again. Also confirm the filled outer silhouette keeps its stroke (same colour as the fill, same stroke-width and round joins as outline): it must NOT look smaller or have square corners than the outline style. Check four more things: (1) the FIRST shape is the large closed body, not an open line; (2) inner details (bolt/dot) are optically centred in the body; (3) silhouette-forming parts such as battery caps, plug prongs or antennae appear in the BODY colour overlaid on the shape, NOT knocked out — if they vanished in the filled file, move them before the inner details; (4) the whole icon is centred and fills the safe area — if commit warned about off-centre or too small, redraw bigger/centred so its visual size matches the rest of the library.',
         result.warnings.length > 0 ? `Notes: ${result.warnings.join(' ')}` : '',
       ].filter(Boolean).join('\n'),
       files: result.written.map((file) => ({ path: file.path, style: file.style })),

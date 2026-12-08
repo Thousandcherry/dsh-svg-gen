@@ -63,6 +63,10 @@ const PARAMETERS = {
       type: 'string',
       description: 'Icon library folder. Reuse the same name for every icon that must stay visually consistent. Default: default.',
     },
+    workspace: {
+      type: 'string',
+      description: 'Optional workspace root to write into. Must be an already-open session workspace or a registered root; defaults to the current session workspace.',
+    },
     symbols: {
       type: 'array',
       items: { type: 'string' },

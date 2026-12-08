@@ -2,3 +2,6 @@
 node_modules/
 *.log
 .DS_Store
+# Icon libraries now live in each user workspace's assets/svg-gen/. The copy
+# inside the bundle is test-only and must never be published to GitHub/npm.
+assets/

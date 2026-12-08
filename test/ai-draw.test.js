@@ -86,6 +86,18 @@ test('contract asks for closed details so the filled style keeps them visible', 
   // silhouette shrinks and loses its rounded corners versus outline.
   assert.match(text, /FILLED OUTER CONTOUR/)
   assert.match(text, /keeps its border after filling/)
+  // New rules: order, centring, and silhouette parts overlay in filled.
+  assert.match(text, /FIRST SHAPE = OUTER CONTOUR/)
+  assert.match(text, /INNER DETAIL CENTRING/)
+  assert.match(text, /SILHOUETTE PARTS OVERLAY, NOT CARVE/)
+  assert.match(text, /CENTRE AND SAFE AREA/)
+})
+
+test('validation warns when an icon is off-centre or too small for the safe area', () => {
+  const low = validateIconSvg({ svg: '<svg viewBox="0 0 24 24"><path d="M4 10h16v10H4z"/></svg>', tokens: normalizeTokens({}) })
+  assert.ok(low.ok, 'off-centre is a warning, not an error')
+  assert.ok(low.warnings.some((w) => /off-centre/.test(w)), 'should warn about low placement')
+  assert.ok(low.warnings.some((w) => /span/.test(w)), 'should warn about insufficient coverage')
 })
 
 test('circle/rect details become closed paths so the filled style keeps them', () => {

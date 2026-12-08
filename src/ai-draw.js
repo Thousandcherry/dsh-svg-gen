@@ -69,6 +69,10 @@ export function buildContract({ library, prompt, anchorLimit = 3 }) {
       'Only produce filled/duotone when a large closed silhouette exists; open line symbols should be outline-only.',
       'In the filled style, invert inner details to the hole colour INCLUDING their stroke, so borders flip with the fill.',
       'In the filled style, a closed outer contour keeps its stroke (same colour as the fill) after filling — never drop the border. The outline style rounds the outer edge with a round-joined stroke at half a stroke-width outside the path; filling alone would shrink the silhouette and square off its corners. Stroking the closed outer contour in the body colour restores the same edge, radius and visual size.',
+      'ORDER: the LARGE CLOSED OUTER CONTOUR must be the FIRST shape (first path/element). Never put an open line or a small detail first: filled rendering uses the first shape as the silhouette, so an open line there has no area and the real body would be carved out as a hole.',
+      'CENTRING: any detail drawn INSIDE the closed body (e.g. a lightning bolt, an exclamation dot) must be optically centred within that body — its bounding box centre aligned with the body centre. Do not place it noticeably to one side.',
+      `CENTRE AND SAFE AREA: centre the WHOLE icon on the grid and make the outer silhouette span the full active area (${area.min}..${area.max}); do not leave extra margin on one side or overflow, so all icons share one visual size.`,
+      'CONTOUR PARTS OVERLAY: elements that FORM the icon silhouette and sit on/outside the body edge — battery caps, plug prongs, antennae, handles, tabs — must render in the SAME body colour as the main shape, overlaid, NOT knocked out. Only decorative details fully INSIDE the body are carved as negative space.',
       'Use whole or half-unit coordinates, prefer even numbers, centre the mass optically.',
       'Use only path, circle, rect, ellipse, line, polyline and polygon.',
       'No text, no gradient, no filter, no image, no embedded style, no transform on the root svg.',
@@ -102,6 +106,10 @@ export function describeContract(contract) {
     'STYLE SELECTION: decide how many styles this icon suits before committing. If the outline has a LARGE CLOSED silhouette (a solid body such as a triangle, square, circle or blob occupying meaningful area), it suits filled and duotone — commit with styles=["outline","filled","duotone"]. If it is only an open line symbol / simple stroke glyph with NO large closed area (e.g. a plus, arrow, chevron, cross), filled/duotone would be meaningless — commit with styles=["outline"] only. Do not blindly generate three styles for every icon.',
     'DETAIL CONSISTENCY: inside the filled style, an inner detail drawn inside the closed body is inverted to the hole colour INCLUDING its stroke — its border must flip colour together with the fill, so the detail reads the same size and weight as in the outline style.',
     'FILLED OUTER CONTOUR: a closed outer shape keeps its border after filling — draw the outer contour with the SAME stroke width and round joins as the outline style, stroked in the body colour. The outline style places its outer edge half a stroke-width outside the path with rounded corners; a fill-only silhouette is smaller and has square corners. Keeping the border is mandatory for visual consistency; a model that renders the filled style must not strip the outer stroke.',
+    'FIRST SHAPE = OUTER CONTOUR: put the LARGE CLOSED body FIRST in your SVG. An open line or a tiny detail as the first shape has no fill area, so the filled style would treat the real body as a hole and the icon breaks. Order shapes: outer silhouette, then silhouette-forming parts, then inner details.',
+    'INNER DETAIL CENTRING: any detail inside the body (bolt, dot, slash) must be optically centred on the body — align its bounding-box centre with the body centre, not off to one side.',
+    `CENTRE AND SAFE AREA: centre the WHOLE icon on the grid, and make the outer silhouette span the full active area (from ${contract.activeArea.min} to ${contract.activeArea.max}) so every icon in the library has the same visual size. Do not leave extra empty margin on one side (e.g. a body sitting low in the box) and do not overflow the safe area — too much or too little padding makes icons look inconsistent.`,
+    'SILHOUETTE PARTS OVERLAY, NOT CARVE: parts that form the outline and touch or extend beyond the body edge — battery caps, plug prongs, antennae, handles — must be drawn in the SAME body colour and overlay the main shape. Only purely decorative details fully inside the body are knocked out as negative space.',
     'Allowed elements: path, circle, rect, ellipse, line, polyline, polygon.',
     'Forbidden: text, gradient, filter, image, mask, clip-path, CSS style, animation, xlink.',
     'Colour is applied later by the library palette (primary / secondary), so omit fill/stroke colours or use currentColor. A duotone variant fills the contour body with 辅色(secondary) and draws accent details with 主色(primary).',
@@ -371,6 +379,8 @@ export function validateIconSvg({ svg, tokens }) {
     errors.push('The icon has no drawable shape; draw it with path/circle/rect etc.')
   }
   const geometry = { parts: [], holes: [] }
+  const allX = []
+  const allY = []
   for (const { d } of shapeTags) {
     // Arc flags and the radii are not coordinates, but every number in a path
     // still has to sit in the box, so the whole set is range-checked: a shape
@@ -382,6 +392,8 @@ export function validateIconSvg({ svg, tokens }) {
     }
     const xs = coords.map(([x]) => x)
     const ys = coords.map(([, y]) => y)
+    allX.push(...xs)
+    allY.push(...ys)
     const minX = Math.min(...xs)
     const maxX = Math.max(...xs)
     const minY = Math.min(...ys)
@@ -399,6 +411,29 @@ export function validateIconSvg({ svg, tokens }) {
       warnings.push(`${offLattice.length} coordinate(s) are not on the half-unit grid; the icon may look blurry at small sizes.`)
     }
     geometry.parts.push(d)
+  }
+
+  // Visual-size consistency: the outer silhouette should be centred on the
+  // grid and span most of the safe area. A body sitting low or leaving a large
+  // empty margin makes this icon look smaller than its siblings — warn (not
+  // reject), because a few legitimate designs are intentionally light.
+  if (allX.length > 0) {
+    const bxMin = Math.min(...allX)
+    const bxMax = Math.max(...allX)
+    const byMin = Math.min(...allY)
+    const byMax = Math.max(...allY)
+    const cx = (bxMin + bxMax) / 2
+    const cy = (byMin + byMax) / 2
+    const boxC = (area.min + area.max) / 2
+    const span = area.max - area.min
+    const width = bxMax - bxMin
+    const height = byMax - byMin
+    if (Math.abs(cx - boxC) > span * 0.08 || Math.abs(cy - boxC) > span * 0.08) {
+      warnings.push(`The icon is off-centre: bounding-box centre (${cx}, ${cy}) vs grid centre (${boxC}, ${boxC}). Centre it on the grid.`)
+    }
+    if (width < span * 0.55 || height < span * 0.55) {
+      warnings.push(`The icon spans only ${width}×${height} of the ${span}-unit active area; make the outer silhouette larger to match the set's visual size.`)
+    }
   }
 
   const ok = errors.length === 0

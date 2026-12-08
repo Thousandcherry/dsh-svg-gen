@@ -9,11 +9,15 @@
  *   GET /plugins/dsh-svg-gen/svg?path=<workspace-relative>
  *        → one generated SVG file, with its provenance comment stripped
  *
- * The workspace is chosen by the Host, never by the browser: a right-sidebar tab
- * receives no session or path prop, so asking the page to supply one left the
- * gallery blank. `pickRoot` resolves the workspace (the most recent session that
- * ran `svg_gen`, else any known workspace), and SVG reads are additionally
- * confined to `assets/svg-gen/`.
+ * The workspace is pinned by the panel's session: every request carries the
+ * `sessionId` it belongs to (plus an optional explicit `root` when the user
+ * switched workspaces). The Host resolves that id to the session's cwd, so two
+ * workspaces open at once never read or write each other's libraries. A legacy
+ * `pickRoot` remains only as a fallback for requests with no session id.
+ *
+ * SVG reads and every write are additionally confined to `assets/svg-gen/`
+ * inside the chosen workspace, and `resolveRoot` only accepts already-known
+ * roots — a browser cannot invent a path to write to.
  */
 
 import { readFile } from 'node:fs/promises'
@@ -51,6 +55,8 @@ export const ROUTE_ICONS = '/plugins/dsh-svg-gen/icons'
 export const ROUTE_LIBRARY_DELETE = '/plugins/dsh-svg-gen/library-delete'
 export const ROUTE_LIBRARY_RENAME = '/plugins/dsh-svg-gen/library-rename'
 export const ROUTE_PENDING = '/plugins/dsh-svg-gen/pending'
+export const ROUTE_WORKSPACES = '/plugins/dsh-svg-gen/workspaces'
+export const ROUTE_WORKSPACE_TRUST = '/plugins/dsh-svg-gen/workspace-trust'
 
 /** Extensions the download route will serve; everything else is refused. */
 const DOWNLOAD_TYPES = {
@@ -126,17 +132,34 @@ const snapshot = (library, workspace) => ({
  * Build the route handlers.
  *
  * @param {object} deps
- * @param {() => string | undefined} deps.pickRoot picks the workspace to read
+ * @param {() => string | undefined} deps.pickRoot legacy fallback workspace
  * @param {(candidate: string) => string | undefined} deps.resolveRoot normalizes
- *   an optional `root` override (used only by tests and by a browser that
- *   already knows the folder)
+ *   an explicit `root` against the allow-list of known workspaces
+ * @param {(sessionId: string) => string | undefined} [deps.resolveSessionRoot]
+ *   pins a request to the cwd of the panel's session
+ * @param {() => Array<{root: string, label: string}>} [deps.listWorkspaces]
+ * @param {(sessionId: string, root: string) => string | undefined} [deps.trustRoot]
  */
 export function pictureGenRoutes(deps) {
-  const chooseRoot = (requested) => {
-    const value = String(requested ?? '').trim()
-    if (value.length > 0) {
-      const resolved = deps.resolveRoot?.(value)
+  /**
+   * Resolve the workspace for one request.
+   * Priority: explicit root (allow-listed) → session cwd → legacy fallback.
+   * `ctx` is either a URLSearchParams (GET) or a parsed JSON body.
+   */
+  const chooseRoot = (params = new URLSearchParams(), body = {}) => {
+    const get = (key) => (typeof params?.get === 'function' ? params.get(key) : undefined)
+    const explicit = String(get('root') ?? body?.root ?? '').trim()
+    if (explicit.length > 0) {
+      const resolved = deps.resolveRoot?.(explicit)
       if (resolved !== undefined) return resolved
+      // An explicit root that is not allow-listed is refused: never fall back
+      // to a different workspace that the user did not ask for.
+      return undefined
+    }
+    const sessionId = String(get('sessionId') ?? body?.sessionId ?? '').trim()
+    if (sessionId.length > 0) {
+      const bySession = deps.resolveSessionRoot?.(sessionId)
+      if (bySession !== undefined) return bySession
     }
     return deps.pickRoot()
   }
@@ -145,7 +168,7 @@ export function pictureGenRoutes(deps) {
     if (!sameOrigin(req)) return sendJson(res, 403, { error: 'origin-rejected' })
     if (req.method !== 'GET') return sendJson(res, 405, { error: 'method-not-allowed' })
     const url = new URL(req.url ?? '/', 'http://x')
-    const root = chooseRoot(url.searchParams.get('root'))
+    const root = chooseRoot(url.searchParams)
     if (root === undefined) {
       return sendJson(res, 200, { workspace: null, libraries: [], reason: 'no-workspace' })
     }
@@ -163,7 +186,7 @@ export function pictureGenRoutes(deps) {
     if (!sameOrigin(req)) return sendJson(res, 403, { error: 'origin-rejected' })
     if (req.method !== 'GET') return sendJson(res, 405, { error: 'method-not-allowed' })
     const url = new URL(req.url ?? '/', 'http://x')
-    const root = chooseRoot(url.searchParams.get('root'))
+    const root = chooseRoot(url.searchParams)
     if (root === undefined) return sendJson(res, 404, { error: 'no-workspace' })
     const name = String(url.searchParams.get('name') ?? '').trim()
     if (name.length === 0) return sendJson(res, 400, { error: 'name-required' })
@@ -182,7 +205,7 @@ export function pictureGenRoutes(deps) {
     if (!sameOrigin(req)) return sendJson(res, 403, { error: 'origin-rejected' })
     if (req.method !== 'GET') return sendJson(res, 405, { error: 'method-not-allowed' })
     const url = new URL(req.url ?? '/', 'http://x')
-    const root = chooseRoot(url.searchParams.get('root'))
+    const root = chooseRoot(url.searchParams)
     if (root === undefined) return sendJson(res, 404, { error: 'no-workspace' })
     const requested = url.searchParams.get('path') ?? ''
     const target = resolve(root, requested)
@@ -219,14 +242,14 @@ export function pictureGenRoutes(deps) {
   const createAction = async (req, res) => {
     if (!sameOrigin(req)) return sendJson(res, 403, { error: 'origin-rejected' })
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'method-not-allowed' })
-    const root = chooseRoot(undefined)
-    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     let body
     try {
       body = await readJsonBody(req)
     } catch (error) {
       return sendJson(res, 400, { error: 'invalid-body', message: error.message })
     }
+    const root = chooseRoot(undefined, body)
+    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     const name = String(body.name ?? '').trim()
     if (!WORKSPACE_NAME_RE.test(name)) {
       return sendJson(res, 400, {
@@ -246,14 +269,14 @@ export function pictureGenRoutes(deps) {
   const copyAction = async (req, res) => {
     if (!sameOrigin(req)) return sendJson(res, 403, { error: 'origin-rejected' })
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'method-not-allowed' })
-    const root = chooseRoot(undefined)
-    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     let body
     try {
       body = await readJsonBody(req)
     } catch (error) {
       return sendJson(res, 400, { error: 'invalid-body', message: error.message })
     }
+    const root = chooseRoot(undefined, body)
+    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     const from = String(body.from ?? '').trim()
     const to = String(body.to ?? '').trim()
     if (!WORKSPACE_NAME_RE.test(from) || !WORKSPACE_NAME_RE.test(to)) {
@@ -271,14 +294,14 @@ export function pictureGenRoutes(deps) {
   const generateAction = async (req, res) => {
     if (!sameOrigin(req)) return sendJson(res, 403, { error: 'origin-rejected' })
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'method-not-allowed' })
-    const root = chooseRoot(undefined)
-    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     let body
     try {
       body = await readJsonBody(req)
     } catch (error) {
       return sendJson(res, 400, { error: 'invalid-body', message: error.message })
     }
+    const root = chooseRoot(undefined, body)
+    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     try {
       // Runs the same function the agent tool runs, so panel and tool agree.
       const result = await runPictureGen({
@@ -296,14 +319,14 @@ export function pictureGenRoutes(deps) {
   const exportAction = async (req, res) => {
     if (!sameOrigin(req)) return sendJson(res, 403, { error: 'origin-rejected' })
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'method-not-allowed' })
-    const root = chooseRoot(undefined)
-    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     let body
     try {
       body = await readJsonBody(req)
     } catch (error) {
       return sendJson(res, 400, { error: 'invalid-body', message: error.message })
     }
+    const root = chooseRoot(undefined, body)
+    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     const library = String(body.library ?? '').trim()
     if (!WORKSPACE_NAME_RE.test(library)) {
       return sendJson(res, 400, { error: 'invalid-name', message: 'A valid library name is required.' })
@@ -328,14 +351,14 @@ export function pictureGenRoutes(deps) {
   const exportPackAction = async (req, res) => {
     if (!sameOrigin(req)) return sendJson(res, 403, { error: 'origin-rejected' })
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'method-not-allowed' })
-    const root = chooseRoot(undefined)
-    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     let body
     try {
       body = await readJsonBody(req)
     } catch (error) {
       return sendJson(res, 400, { error: 'invalid-body', message: error.message })
     }
+    const root = chooseRoot(undefined, body)
+    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     const library = String(body.library ?? '').trim()
     if (!WORKSPACE_NAME_RE.test(library)) {
       return sendJson(res, 400, { error: 'invalid-name', message: 'A valid library name is required.' })
@@ -357,7 +380,7 @@ export function pictureGenRoutes(deps) {
     if (!sameOrigin(req)) return sendJson(res, 403, { error: 'origin-rejected' })
     if (req.method !== 'GET') return sendJson(res, 405, { error: 'method-not-allowed' })
     const url = new URL(req.url ?? '/', 'http://x')
-    const root = chooseRoot(url.searchParams.get('root'))
+    const root = chooseRoot(url.searchParams)
     if (root === undefined) return sendJson(res, 404, { error: 'no-workspace' })
     const requested = url.searchParams.get('path') ?? ''
     const target = resolve(root, requested)
@@ -392,14 +415,14 @@ export function pictureGenRoutes(deps) {
   const upload = async (req, res) => {
     if (!sameOrigin(req)) return sendJson(res, 403, { error: 'origin-rejected' })
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'method-not-allowed' })
-    const root = chooseRoot(undefined)
-    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     let body
     try {
       body = await readJsonBody(req, 8 * 1024 * 1024)
     } catch (error) {
       return sendJson(res, 413, { error: 'body-too-large', message: error.message })
     }
+    const root = chooseRoot(undefined, body)
+    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     const library = String(body.library ?? '').trim()
     if (!WORKSPACE_NAME_RE.test(library)) {
       return sendJson(res, 400, { error: 'invalid-name', message: 'A valid library name is required.' })
@@ -439,10 +462,11 @@ export function pictureGenRoutes(deps) {
   /** Read or update one library's style parameters. */
   const tokens = async (req, res) => {
     if (!sameOrigin(req)) return sendJson(res, 403, { error: 'origin-rejected' })
-    const root = chooseRoot(undefined)
-    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     if (req.method === 'GET') {
-      const name = String(new URL(req.url ?? '/', 'http://x').searchParams.get('library') ?? '').trim()
+      const params = new URL(req.url ?? '/', 'http://x').searchParams
+      const root = chooseRoot(params)
+      if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
+      const name = String(params.get('library') ?? '').trim()
       if (!WORKSPACE_NAME_RE.test(name)) return sendJson(res, 400, { error: 'invalid-name' })
       try {
         const { library } = await openLibrary(root, DEFAULT_OUTPUT_DIR, name, undefined, false)
@@ -458,6 +482,8 @@ export function pictureGenRoutes(deps) {
     } catch (error) {
       return sendJson(res, 400, { error: 'invalid-body', message: error.message })
     }
+    const root = chooseRoot(undefined, body)
+    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     const name = String(body.library ?? '').trim()
     if (!WORKSPACE_NAME_RE.test(name)) return sendJson(res, 400, { error: 'invalid-name', message: 'A valid library name is required.' })
     try {
@@ -477,14 +503,14 @@ export function pictureGenRoutes(deps) {
   /** Delete one icon, or update its prompt, dispatched by HTTP method. */
   const iconAction = async (req, res) => {
     if (!sameOrigin(req)) return sendJson(res, 403, { error: 'origin-rejected' })
-    const root = chooseRoot(undefined)
-    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     let body
     try {
       body = await readJsonBody(req)
     } catch (error) {
       return sendJson(res, 400, { error: 'invalid-body', message: error.message })
     }
+    const root = chooseRoot(undefined, body)
+    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     const library = String(body.library ?? '').trim()
     const name = String(body.name ?? '').trim()
     if (!WORKSPACE_NAME_RE.test(library) || name.length === 0) {
@@ -510,14 +536,14 @@ export function pictureGenRoutes(deps) {
   const iconsDelete = async (req, res) => {
     if (!sameOrigin(req)) return sendJson(res, 403, { error: 'origin-rejected' })
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'method-not-allowed' })
-    const root = chooseRoot(undefined)
-    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     let body
     try {
       body = await readJsonBody(req)
     } catch (error) {
       return sendJson(res, 400, { error: 'invalid-body', message: error.message })
     }
+    const root = chooseRoot(undefined, body)
+    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     const library = String(body.library ?? '').trim()
     if (!WORKSPACE_NAME_RE.test(library)) {
       return sendJson(res, 400, { error: 'invalid-name', message: 'A valid library name is required.' })
@@ -534,14 +560,14 @@ export function pictureGenRoutes(deps) {
   const libraryDelete = async (req, res) => {
     if (!sameOrigin(req)) return sendJson(res, 403, { error: 'origin-rejected' })
     if (req.method !== 'DELETE') return sendJson(res, 405, { error: 'method-not-allowed' })
-    const root = chooseRoot(undefined)
-    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     let body
     try {
       body = await readJsonBody(req)
     } catch (error) {
       return sendJson(res, 400, { error: 'invalid-body', message: error.message })
     }
+    const root = chooseRoot(undefined, body)
+    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     const name = String(body.name ?? '').trim()
     if (!WORKSPACE_NAME_RE.test(name)) {
       return sendJson(res, 400, { error: 'invalid-name', message: 'A valid library name is required.' })
@@ -559,14 +585,14 @@ export function pictureGenRoutes(deps) {
   const libraryRename = async (req, res) => {
     if (!sameOrigin(req)) return sendJson(res, 403, { error: 'origin-rejected' })
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'method-not-allowed' })
-    const root = chooseRoot(undefined)
-    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     let body
     try {
       body = await readJsonBody(req)
     } catch (error) {
       return sendJson(res, 400, { error: 'invalid-body', message: error.message })
     }
+    const root = chooseRoot(undefined, body)
+    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     const from = String(body.from ?? '').trim()
     const to = String(body.to ?? '').trim()
     if (!WORKSPACE_NAME_RE.test(from) || !WORKSPACE_NAME_RE.test(to)) {
@@ -584,8 +610,6 @@ export function pictureGenRoutes(deps) {
   /** Pending icons: GET lists them, POST accepts one, DELETE discards one. */
   const pendingAction = async (req, res) => {
     if (!sameOrigin(req)) return sendJson(res, 403, { error: 'origin-rejected' })
-    const root = chooseRoot(undefined)
-    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     const url = new URL(req.url ?? '/', 'http://x')
     const library = String(req.method === 'GET' ? url.searchParams.get('library') ?? '' : '').trim()
     let body = {}
@@ -596,6 +620,8 @@ export function pictureGenRoutes(deps) {
         return sendJson(res, 400, { error: 'invalid-body', message: error.message })
       }
     }
+    const root = chooseRoot(req.method === 'GET' ? url.searchParams : undefined, body)
+    if (root === undefined) return sendJson(res, 400, { error: 'no-workspace', message: 'No workspace is open.' })
     const libName = String(library || (body.library ?? '')).trim()
     if (!WORKSPACE_NAME_RE.test(libName)) {
       return sendJson(res, 400, { error: 'invalid-name', message: 'A valid library name is required.' })
@@ -617,7 +643,44 @@ export function pictureGenRoutes(deps) {
     }
   }
 
+  /** List the workspaces the panel may choose from, and the current one. */
+  const workspaces = async (req, res) => {
+    if (!sameOrigin(req)) return sendJson(res, 403, { error: 'origin-rejected' })
+    if (req.method !== 'GET') return sendJson(res, 405, { error: 'method-not-allowed' })
+    const params = new URL(req.url ?? '/', 'http://x').searchParams
+    const current = chooseRoot(params)
+    const list = typeof deps.listWorkspaces === 'function' ? deps.listWorkspaces() : []
+    // Always include the current workspace so the panel's select has a matching
+    // option even when no tool call has registered it yet this session.
+    if (current !== undefined && !list.some((item) => item.root === current)) {
+      list.unshift({ root: current, label: current.split(/[\\/]/).pop() || current })
+    }
+    return sendJson(res, 200, { workspaces: list, current: current ?? null })
+  }
+
+  /** Trust a directory chosen through DSH's native folder picker, for this session only. */
+  const workspaceTrust = async (req, res) => {
+    if (!sameOrigin(req)) return sendJson(res, 403, { error: 'origin-rejected' })
+    if (req.method !== 'POST') return sendJson(res, 405, { error: 'method-not-allowed' })
+    let body
+    try {
+      body = await readJsonBody(req)
+    } catch (error) {
+      return sendJson(res, 400, { error: 'invalid-body', message: error.message })
+    }
+    const sessionId = String(body.sessionId ?? '').trim()
+    const requested = String(body.root ?? '').trim()
+    if (sessionId.length === 0 || requested.length === 0) {
+      return sendJson(res, 400, { error: 'invalid-request', message: 'sessionId and root are required.' })
+    }
+    const trusted = deps.trustRoot?.(sessionId, requested)
+    if (trusted === undefined) return sendJson(res, 400, { error: 'invalid-root', message: 'The directory does not exist.' })
+    return sendJson(res, 200, { root: trusted })
+  }
+
   return [
+    { kind: 'exact', path: ROUTE_WORKSPACES, auth: 'required', handler: workspaces },
+    { kind: 'exact', path: ROUTE_WORKSPACE_TRUST, auth: 'required', handler: workspaceTrust },
     { kind: 'exact', path: ROUTE_LIBRARIES, auth: 'required', handler: collection },
     { kind: 'exact', path: ROUTE_LIBRARY, auth: 'required', handler: library },
     { kind: 'exact', path: ROUTE_SVG, auth: 'required', handler: svg },

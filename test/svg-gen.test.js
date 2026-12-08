@@ -58,6 +58,50 @@ test('filled style colours the outer silhouette and knocks out inner details', (
   assert.match(filled, outerGroup, 'filled outer contour must keep a body-coloured stroke with round joins')
 })
 
+test('outline style uses the primary colour by default', () => {
+  const tokens = normalizeTokens({})
+  assert.equal(tokens.outline.color, 'primary', 'outline default should follow primary, not ink')
+  const svg = renderIcon({ symbol: { parts: ['M3 11L12 4L21 11V20H3Z'] }, style: 'outline', tokens })
+  const primary = tokens.palette.primary
+  assert.ok(svg.includes(`stroke="${primary}"`), 'outline stroke should use the primary colour')
+})
+
+test('knockout off paints filled details with the configurable base colour', () => {
+  const tokens = normalizeTokens({ knockout: false, palette: { base: '#FF0000' } })
+  assert.equal(tokens.knockout, false, 'knockout should be a boolean token')
+  assert.equal(tokens.palette.base, '#FF0000')
+  const symbol = { parts: ['M3 7h15v10H3z', 'M12 9l-3 4h3v4l4-6h-3v-2z'] }
+  const filled = renderIcon({ symbol, style: 'filled', tokens })
+  assert.ok(filled.includes('stroke="#FF0000"'), 'details should be painted with base, not carved')
+  assert.ok(!filled.includes('stroke="#FFFFFF"'), 'no white cutout when knockout is off')
+})
+
+test('filled overlays silhouette parts and carves only inner details', () => {
+  const tokens = normalizeTokens({})
+  const body = tokens.palette[tokens.filled.body]
+  const hole = tokens.palette[tokens.filled.hole]
+  // Battery: closed body, a cap that sticks out past the body, and a bolt inside.
+  const symbol = {
+    parts: [
+      'M3 7h15v10H3z',       // body, bounds x3..18 y7..17
+      'M19 10h2v4h-2z',      // cap, OUTSIDE the body -> overlay
+      'M12 9l-3 4h3v4l4-6h-3v-2z', // bolt, INSIDE -> carve
+    ],
+  }
+  const filled = renderIcon({ symbol, style: 'filled', tokens })
+  // Cap must be drawn in the body colour, not knocked out with the hole colour.
+  assert.ok(
+    new RegExp(`stroke="${body}"[^>]*><path d="M19 10h2v4h-2z"`).test(filled),
+    'silhouette cap should overlay in the body colour',
+  )
+  // Bolt must be knocked out in the hole colour (fill + stroke).
+  assert.ok(filled.includes(`fill="${hole}"`), 'inner bolt should be carved')
+  assert.ok(
+    new RegExp(`stroke="${hole}"[^>]*><path d="M12 9l-3 4h3v4l4-6h-3v-2z"`).test(filled),
+    'inner bolt should be stroked with the hole colour',
+  )
+})
+
 test('unknown symbol and variant fail with an actionable message', () => {
   assert.throws(() => resolveSymbol('nope'), /Unknown symbol "nope"/)
   assert.throws(() => resolveSymbol('code', 'nope'), /variants/)
@@ -169,6 +213,30 @@ test('generation pins the library style and refuses drift', async () => {
     assert.ok(!afterDry.includes('user.outline.svg'))
   } finally {
     await rm(cwd, { recursive: true, force: true })
+  }
+})
+
+test('two cwd values keep their libraries isolated', async () => {
+  const cwdA = await mkdtemp(join(tmpdir(), 'dsh-svg-a-'))
+  const cwdB = await mkdtemp(join(tmpdir(), 'dsh-svg-b-'))
+  try {
+    await runPictureGen({ action: 'generate', symbols: ['rocket'], library: 'same', size: 48 }, { cwd: cwdA })
+    await runPictureGen({ action: 'generate', symbols: ['cloud'], library: 'same', size: 48 }, { cwd: cwdB })
+
+    const filesA = await readdir(join(cwdA, 'assets', 'svg-gen', 'same'))
+    const filesB = await readdir(join(cwdB, 'assets', 'svg-gen', 'same'))
+    assert.ok(filesA.includes('rocket.outline.svg'), 'workspace A should hold its own icon')
+    assert.ok(!filesA.includes('cloud.outline.svg'), 'workspace A must not see workspace B icons')
+    assert.ok(filesB.includes('cloud.outline.svg'), 'workspace B should hold its own icon')
+    assert.ok(!filesB.includes('rocket.outline.svg'), 'workspace B must not see workspace A icons')
+
+    const manifestA = JSON.parse(await readFile(join(cwdA, 'assets', 'svg-gen', 'same', 'icon-library.json'), 'utf8'))
+    const manifestB = JSON.parse(await readFile(join(cwdB, 'assets', 'svg-gen', 'same', 'icon-library.json'), 'utf8'))
+    assert.deepEqual(manifestA.icons.map((icon) => icon.id), ['rocket'])
+    assert.deepEqual(manifestB.icons.map((icon) => icon.id), ['cloud'])
+  } finally {
+    await rm(cwdA, { recursive: true, force: true })
+    await rm(cwdB, { recursive: true, force: true })
   }
 })
 

@@ -12,7 +12,7 @@
  */
 
 import { existsSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PARAMETERS, OUTPUT, runPictureGen } from './src/tool.js'
 import { PARAMETERS as AI_PARAMETERS, OUTPUT as AI_OUTPUT, runPictureGenAi } from './src/tool-ai.js'
@@ -57,18 +57,22 @@ function resolveSettings(config) {
 function makeRootPicker({ lastWorkspace, liveSessions, active, known, resolve }) {
   return () => {
     const candidates = [lastWorkspace?.(), ...liveSessions?.(), ...active, ...known]
-    for (const candidate of candidates) {
-      if (typeof candidate !== 'string' || candidate.length === 0) continue
-      const root = resolve(candidate)
-      // A session may point at a workspace folder that was renamed or removed
-      // (e.g. after a plugin rename). Serving it would fail at realpath when a
-      // library is created, so skip stale roots and try the next candidate.
-      if (existsSync(root)) return root
-    }
-    // Every remembered root was renamed/removed (e.g. the workspace folder was
-    // renamed along with the plugin). Fall back to the bundle's own directory,
-    // which is where this project's `assets/svg-gen/` libraries live.
     const own = resolve(dirname(fileURLToPath(import.meta.url)))
+    // A live session may point at a folder that merely contains the plugin's
+    // source (or an unrelated project) while the icon libraries actually live
+    // in another workspace. Prefer a candidate that really holds an icon
+    // library root; otherwise fall back to the first existing folder.
+    const roots = candidates
+      .filter((c) => typeof c === 'string' && c.length > 0)
+      .map((c) => resolve(c))
+      .filter((root) => existsSync(root))
+    for (const root of roots) {
+      if (existsSync(join(root, 'assets', 'svg-gen'))) return root
+    }
+    if (roots.length > 0) return roots[0]
+    // Every remembered root was renamed/removed. As a last resort return the
+    // bundle directory, but only for reading: libraries actually live in the
+    // user's workspace, and the bundle's own assets/ is just a test fixture.
     return existsSync(own) ? own : undefined
   }
 }
@@ -87,21 +91,34 @@ function liveSessionDirs(ctx) {
   }
 }
 
-/** Answer only for roots the user already has open (session cwd or configured). */
-function makeRootResolver(active, registered) {
+/**
+ * Answer only for roots the user already has open (session cwd or configured).
+ * The allow-list is read on every call so roots learned after startup (a live
+ * session, or a directory the panel just trusted) are accepted immediately.
+ */
+function makeRootResolver(active, registered, extraRoots = new Set()) {
   return (requested) => {
     const value = String(requested ?? '').trim()
     if (value.length === 0) return undefined
     const candidate = resolve(value)
     if (!existsSync(candidate)) return undefined
-    for (const root of active) {
-      if (resolve(root) === candidate) return candidate
-    }
-    for (const root of registered) {
+    for (const root of [...active, ...registered, ...extraRoots]) {
       if (resolve(root) === candidate) return candidate
     }
     return undefined
   }
+}
+
+/** Every workspace this DSH instance has a legitimate reason to write to. */
+function collectRoots(active, registered, extraRoots = new Set()) {
+  const out = new Map()
+  for (const root of [...active, ...registered, ...extraRoots]) {
+    if (typeof root !== 'string' || root.trim().length === 0) continue
+    const candidate = resolve(root)
+    if (!existsSync(candidate)) continue
+    if (!out.has(candidate)) out.set(candidate, basename(candidate) || candidate)
+  }
+  return [...out].map(([root, label]) => ({ root, label }))
 }
 
 /** Register the tool and the gallery routes. */
@@ -109,8 +126,21 @@ export function apply(ctx, config = {}) {
   const settings = resolveSettings(config)
   const knownRoots = new Set(settings.registeredRoots)
   const activeSessions = new Set()
+  /** Roots the panel explicitly trusted via the native directory picker (session-scoped). */
+  const trustedRoots = new Map()
   /** Workspace the most recent tool call wrote to; the gallery shows this one. */
   let lastWorkspace
+
+  /** Resolve a workspace for a panel/session id using the live agent registry. */
+  const resolveSessionRoot = (sessionId) => {
+    const id = String(sessionId ?? '').trim()
+    if (id.length === 0) return undefined
+    const agent = ctx?.get?.('agents')?.get?.(id)
+    const cwd = agent?.session?.header?.cwd ?? agent?.session?.cwd
+    if (typeof cwd !== 'string' || cwd.length === 0) return undefined
+    const candidate = resolve(cwd)
+    return existsSync(candidate) ? candidate : undefined
+  }
 
   // Remember every live session workspace so the browser can only read folders
   // this DSH instance is actually working in.
@@ -122,6 +152,10 @@ export function apply(ctx, config = {}) {
   }
   ctx.effect(() => ctx.on('agent/created', remember), 'dsh-svg-gen: track agent workspaces')
   ctx.effect(() => ctx.on('session/created', remember), 'dsh-svg-gen: track session workspaces')
+
+  // Resolve an explicit workspace from a tool call: only an already-known root
+  // is accepted, so a model cannot write outside the DSH workspaces.
+  const resolveRequestedRoot = makeRootResolver(activeSessions, knownRoots, new Set(trustedRoots.values()))
 
   ctx.effect(() => ctx.tools.register({
     name: 'svg_gen',
@@ -139,14 +173,15 @@ export function apply(ctx, config = {}) {
     },
     isConcurrencySafe: (args) => args?.action === 'styles' || args?.action === 'library' || args?.action === 'audit',
     async execute(args, exec) {
-      const cwd = exec?.agent?.session?.header?.cwd ?? exec?.cwd
-      if (typeof cwd === 'string' && cwd.length > 0) {
-        const resolved = resolve(cwd)
+      const sessionCwd = exec?.agent?.session?.header?.cwd ?? exec?.cwd
+      if (typeof sessionCwd === 'string' && sessionCwd.length > 0) {
+        const resolved = resolve(sessionCwd)
         activeSessions.add(resolved)
         knownRoots.add(resolved)
-        lastWorkspace = resolved
       }
-      return runPictureGen(args ?? {}, { cwd, signal: exec?.signal })
+      const chosen = resolveRequestedRoot(args?.workspace) ?? (typeof sessionCwd === 'string' && sessionCwd.length > 0 ? resolve(sessionCwd) : undefined)
+      if (typeof chosen === 'string' && chosen.length > 0) lastWorkspace = chosen
+      return runPictureGen(args ?? {}, { cwd: chosen, signal: exec?.signal })
     },
   }), 'dsh-svg-gen: svg_gen tool')
 
@@ -170,14 +205,15 @@ export function apply(ctx, config = {}) {
     },
     isConcurrencySafe: (args) => args?.action === 'begin' || args?.action === 'tokens' || args?.action === 'refs',
     async execute(args, exec) {
-      const cwd = exec?.agent?.session?.header?.cwd ?? exec?.cwd
-      if (typeof cwd === 'string' && cwd.length > 0) {
-        const resolved = resolve(cwd)
+      const sessionCwd = exec?.agent?.session?.header?.cwd ?? exec?.cwd
+      if (typeof sessionCwd === 'string' && sessionCwd.length > 0) {
+        const resolved = resolve(sessionCwd)
         activeSessions.add(resolved)
         knownRoots.add(resolved)
-        lastWorkspace = resolved
       }
-      return runPictureGenAi(args ?? {}, { cwd, signal: exec?.signal })
+      const chosen = resolveRequestedRoot(args?.workspace) ?? (typeof sessionCwd === 'string' && sessionCwd.length > 0 ? resolve(sessionCwd) : undefined)
+      if (typeof chosen === 'string' && chosen.length > 0) lastWorkspace = chosen
+      return runPictureGenAi(args ?? {}, { cwd: chosen, signal: exec?.signal })
     },
   }), 'dsh-svg-gen: svg_gen_ai tool')
 
@@ -187,8 +223,8 @@ export function apply(ctx, config = {}) {
   // surface, and the tool keeps working there.
   ctx.inject(['webServer'], (webCtx) => {
     const routes = pictureGenRoutes({
-      // The browser never names the workspace: a right-sidebar tab has no
-      // session prop, so the Host decides from what it already knows.
+      // Fallback only: a panel without a session id (e.g. a resumed view) keeps
+      // working, but every normal request pins the workspace via sessionId/root.
       pickRoot: makeRootPicker({
         lastWorkspace: () => lastWorkspace,
         liveSessions: liveSessionDirs(ctx),
@@ -196,7 +232,19 @@ export function apply(ctx, config = {}) {
         known: knownRoots,
         resolve,
       }),
-      resolveRoot: makeRootResolver(activeSessions, knownRoots),
+      resolveRoot: makeRootResolver(activeSessions, knownRoots, new Set(trustedRoots.values())),
+      resolveSessionRoot,
+      listWorkspaces: () => collectRoots(activeSessions, knownRoots, new Set(trustedRoots.values())),
+      // A directory chosen through the native picker is trusted only for the
+      // session that chose it; it never becomes a global write target.
+      trustRoot: (sessionId, root) => {
+        const id = String(sessionId ?? '').trim()
+        const candidate = resolve(String(root ?? '').trim())
+        if (id.length === 0 || candidate.length === 0 || !existsSync(candidate)) return undefined
+        trustedRoots.set(id, candidate)
+        knownRoots.add(candidate)
+        return candidate
+      },
     })
     for (const route of routes) {
       webCtx.effect(() => webCtx.webServer.register(route), `dsh-svg-gen: ${route.path}`)

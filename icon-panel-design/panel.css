@@ -132,6 +132,16 @@
 /* ── 提示词 Sender 输入框 ── */
 [data-slot="main"] .pg-compose { margin: 12px 20px 0; border: 1px solid var(--dsh-line); border-radius: var(--dsh-radius-md); background: var(--dsh-card); overflow: hidden; }
 [data-slot="main"] .pg-compose:focus-within { border-color: var(--dsh-accent); }
+/* 改写自 流光输入框（AI Glow Input），MIT。颜色改为 --dsh-* 外壳变量。 */
+[data-slot="main"] .pg-compose{position:relative;--ag-acc:var(--dsh-accent)}
+[data-slot="main"] .pg-compose .ag-halo,[data-slot="main"] .pg-compose .ag-beam,[data-slot="main"] .pg-compose .ag-wash{display:none}
+[data-slot="main"] .pg-compose[data-thinking="true"]{border-color:var(--ag-acc)}
+[data-slot="main"] .pg-compose[data-thinking="true"] .ag-beam{display:block;position:absolute;inset:0;z-index:1;border-radius:var(--dsh-radius-md);padding:2px;box-sizing:border-box;overflow:hidden;pointer-events:none}
+[data-slot="main"] .pg-compose[data-thinking="true"] .ag-beam::before{content:"";position:absolute;left:50%;top:50%;width:520px;height:520px;margin:-260px 0 0 -260px;background:conic-gradient(from 0deg,transparent 0 14%,color-mix(in srgb,var(--ag-acc) 42%,transparent) 28%,var(--ag-acc) 46%,#38bdf8 58%,#a855f7 72%,var(--dsh-btn-fg) 84%,var(--dsh-accent) 93%,transparent 100%);animation:pg-ag-spin 2.4s linear infinite}
+[data-slot="main"] .pg-compose[data-thinking="true"] .ag-beam::after{content:"";position:absolute;inset:2px;border-radius:11px;background:var(--dsh-card)}
+[data-slot="main"] .pg-compose > .pg-prompt,[data-slot="main"] .pg-compose > .pg-sender-att,[data-slot="main"] .pg-compose > .pg-sender-bar{position:relative;z-index:2}
+@keyframes pg-ag-spin{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){[data-slot="main"] .pg-compose[data-thinking="true"] .ag-beam::before{animation:none;transform:rotate(36deg)}}
 [data-slot="main"] .pg-prompt { width: 100%; box-sizing: border-box; min-height: 66px; resize: none; padding: 11px 12px 4px; border: 0; background: transparent; color: var(--dsh-fg); font: 13px/1.55 var(--dsh-font); }
 [data-slot="main"] .pg-prompt:focus-visible { outline: none; }
 [data-slot="main"] .pg-prompt::placeholder { color: var(--dsh-muted); }

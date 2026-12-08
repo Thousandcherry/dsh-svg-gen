@@ -63,6 +63,7 @@
             <div class="pg-param"><span class="pg-param-k">栅格</span><span class="pg-param-v">24 × 24</span></div>
             <div class="pg-param"><span class="pg-param-k">线宽</span><span class="pg-param-v">2 px</span></div>
             <div class="pg-param"><span class="pg-param-k">外圆角</span><span class="pg-param-v">2 px</span></div>
+            <div class="pg-param"><span class="pg-param-k">镂空</span><span class="pg-param-v">开启</span></div>
           </div>
         </div>
         <div class="pg-card">
@@ -70,6 +71,7 @@
           <div class="pg-presetrow"><select class="pg-select" aria-label="配色预设"><option>黑白主题</option><option>DSH 蓝</option></select></div>
           <div class="pg-colorrow"><span>主色</span><input type="color" value="#2563eb" aria-label="主色"></div>
           <div class="pg-colorrow"><span>辅色</span><input type="color" value="#bfdbfe" aria-label="辅色"></div>
+          <div class="pg-colorrow"><span>叠加底色</span><input type="color" value="#ffffff" aria-label="叠加底色"></div>
         </div>
       </div>
 
@@ -79,7 +81,8 @@
         <div class="pg-sample"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#bfdbfe" stroke="#2563eb" stroke-width="2"/><path d="M9 9a3 3 0 1 1 6 0c0 2-3 2.5-3 4.5" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="18" r="1" fill="#2563eb"/></svg><span>双色</span></div>
       </div>
 
-      <div class="pg-compose">
+      <div class="pg-compose" data-thinking="false">
+        <span class="ag-halo" aria-hidden="true"></span><span class="ag-beam" aria-hidden="true"></span><span class="ag-wash" aria-hidden="true"></span>
         <textarea class="pg-prompt" rows="3" placeholder="直接描述画什么、有哪些元素，例如：一个圆形框住一个返回箭头
 输入业务操作或物品名称直接生成，例如：电池
 上传参考图仿制图标（需模型支持视觉理解），例如：仿制参考图中的图标"></textarea>
@@ -90,7 +93,6 @@
         <div class="pg-sender-bar">
           <button class="pg-iconbtn" type="button" title="上传参考图" aria-label="上传参考图"><svg viewBox="0 0 24 24"><path d="M12 16V5M7.5 9.5L12 5l4.5 4.5M5 19h14"/></svg></button>
           <span class="pg-grow"></span>
-          <a class="pg-btn" href="export.html" data-href="export.html">导出 iconfont</a>
           <button class="pg-btn" data-kind="primary" type="button"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.9L18.7 9.7l-4.9 1.8L12 16.4l-1.8-4.9L5.3 9.7l4.9-1.8L12 3z"/></svg>用 AI 绘制</button>
         </div>
       </div>
@@ -104,7 +106,7 @@
             <span class="pg-thumb"><svg viewBox="0 0 24 24"><path d="M12 4L22 20H2Z" fill="#bfdbfe" stroke="#2563eb" stroke-width="2"/><path d="M11 10h2v5h-2z" fill="none" stroke="#2563eb" stroke-width="2"/><circle cx="12" cy="18" r="1" fill="#2563eb"/></svg></span>
           </div>
           <span class="pg-pending-name">warning</span>
-          <div class="pg-pending-acts"><button class="pg-btn" data-kind="primary" type="button">加入图标库</button><button class="pg-btn" type="button">丢弃</button></div>
+          <div class="pg-pending-acts"><button class="pg-btn" type="button">重新绘制</button><button class="pg-btn" data-kind="primary" type="button">加入图标库</button><button class="pg-btn" type="button">丢弃</button></div>
         </div>
       </div>
 

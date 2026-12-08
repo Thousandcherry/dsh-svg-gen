@@ -35,8 +35,14 @@
 
 1. **风格统一**：单图标只能改配色，不能改 grid / strokeWidth / radius；改库级参数时，模型绘制的图标标记 `stale`，不静默重画。契约提示词按库的 `iconSpec` 折叠主流规范（antd/lucide/fontawesome/material/heroicons），统一要求单一可复用轮廓派生三种风格；duotone 中文标签为「双色」，用主色(primary)+辅色(secondary)两色。
    - **风格数量按形状决定**：只有线性轮廓含大面积闭合形状（实体三角/方/圆等）才生成 outline+filled+duotone；纯开放线条符号（加号/箭头/叉）只生成 outline，契约提示词已写明 STYLE SELECTION。
-   - **面性细节可见**：模型须把有意义的细节画成闭合形状（如感叹号点用小闭合圆，不用零长度开放线）。`validateIconSvg` 会把 circle/rect/line/polyline 等元素转成闭合 path 收集（`shapeToPath`），不再只收 path。渲染器 `icon-style.js` 的 filled 分支：**第一个 part 是外轮廓填 body 色**，其余 part 是内部细节用 hole 色挖空（闭合填充+闭合描边、开放描边）——描边也要反转颜色，保证细节视觉大小与线性一致；绝不填充整个 squircle 方块。
+   - **面性细节可见**：模型须把有意义的细节画成闭合形状（如感叹号点用小闭合圆，不用零长度开放线）。`validateIconSvg` 会把 circle/rect/line/polyline 等元素转成闭合 path 收集（`shapeToPath`），不再只收 path。渲染器 `icon-style.js` 的 filled 分支：**第一个 part 是外轮廓填 body 色**；后面的 part 由渲染器按包围盒自动判定——完全位于外轮廓内的**闭合细节**用 hole 色挖空（填充+描边都反转），其余当作**轮廓元素**用 body 色描边叠加；绝不填充整个 squircle 方块。
    - **面性外轮廓保留描边**：闭合形状在填充后必须保留外轮廓描边（与填充同色、同 strokeWidth、同 round join），否则 filled 会比 outline 视觉偏小且丢失外圆角。渲染器 filled 分支给第一个 part 同时加 `fill` 和 `stroke`（body 色）；契约 `ai-draw.js` 写明 FILLED OUTER CONTOUR 规范，`tool-ai.js` 的 commit VISUAL CHECK 要求逐风格核对。修改此规则必须同步更新契约文本、渲染器、测试。
+   - **第一个 shape 必须是闭合外轮廓**：开放线或小细节放首位会让 filled 把真实主体当洞挖空。契约 `ai-draw.js` 写明 FIRST SHAPE = OUTER CONTOUR，模型须按「外轮廓→轮廓元素→内部细节」顺序画。
+   - **内部细节居中**：闭合主体内的细节（闪电、点、斜线）必须视觉居中于主体（包围盒中心对齐），不能明显偏一侧。契约写明 INNER DETAIL CENTRING。
+   - **轮廓元素叠加而非镂空**：构成图标轮廓、位于主体边缘或伸出主体的元素（电池头、插脚、天线、把手）在 filled 下必须用 body 色与主体叠加显示，不能挖空；只有完全在主体内的装饰细节才镂空。渲染器按包围盒+开放线自动判定，契约写明 SILHOUETTE PARTS OVERLAY。
+   - **线性风格用主色**：`DEFAULT_TOKENS.outline.color` 与库 token 的 `outline.color` 默认 `primary`（不是 `ink`），三种风格统一用库配色，缩略图不再黑白。修改此值需同步重渲染已有 outline 文件。
+   - **镂空开关与叠加底色**：库 token `knockout`（默认 true）控制面性内部细节是否挖空；关闭时用 `palette.base`（默认白色）作为细节叠加色，不镂空底板。工作台尺寸参数卡有 switch，颜色设置卡有「叠加底色」色块。渲染器 `icon-style.js` 按 `knockout` 选 hole 色或 base 色。
+   - **居中与安全边距**：契约写明 CENTRE AND SAFE AREA（主体填满 activeArea 且居中）；`validateIconSvg` 对包围盒偏离中心或覆盖不足只给 warning（不拒绝），帮助模型发现 share-b 这类偏下问题。
 2. **AI 绘制流程**：`begin` → 模型画 SVG → `commit` 校验 → **暂存到 `<library>/pending/`**（不直接入库）→ 用户在面板点「加入图标库」/「丢弃」决定。禁止 `ctx.llm.stream()`（会绕过会话模型选择）。pending 由 `/pending` 路由 GET 列表、POST 加入、DELETE 丢弃；`acceptPendingIcon` 才真正 `addAiIcon`。
 3. **路径安全**：任何删改都要经过 `fsx.js` 的 containment 检查，拒绝越界路径。
 4. **主题令牌**：填充面文字必须成对使用 `--dsw-alias-button-primary-fill` + `--dsw-alias-label-primary-foreground`；状态色作正文对比度不足，用状态色圆点 + `label-primary` 文字。
